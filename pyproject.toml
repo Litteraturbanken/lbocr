@@ -1,0 +1,24 @@
+[project]
+name = "lbocr"
+dynamic = ["version"]
+description = "Re-OCR scanned PDFs of historical Swedish print with Kraken (fraktur) or Swe19centOCR"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "kraken>=7.3,<8",
+    "pymupdf>=1.24",
+    "pymupdf-fonts>=1.0.5",
+    "rapidfuzz>=3.0",
+    "huggingface_hub>=0.24",
+    "pillow>=10",
+]
+
+[project.scripts]
+lbocr = "lbocr.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/lbocr/__init__.py"

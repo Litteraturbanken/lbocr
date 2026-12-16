@@ -1,0 +1,125 @@
+"""Kraken layout + recognition, and the Line/Word geometry the PDF writer uses.
+
+All coordinates are pixels in the page image that was given to the engine.
+"""
+
+from __future__ import annotations
+
+import logging
+import warnings
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+@dataclass
+class Word:
+    text: str
+    x0: float
+    x1: float
+    line: "Line"
+
+    @property
+    def y0(self) -> float:
+        return self.line.y0
+
+    @property
+    def y1(self) -> float:
+        return self.line.y1
+
+    @property
+    def baseline(self) -> float:
+        return self.line.baseline_at((self.x0 + self.x1) / 2)
+
+
+@dataclass
+class Line:
+    text: str
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+    baseline_pts: list[tuple[float, float]]
+    # Per character: left and right edge (from Kraken's character positions).
+    lefts: list[float] = field(default_factory=list)
+    rights: list[float] = field(default_factory=list)
+
+    @property
+    def ascent(self) -> float:
+        """Distance from the top of the line to its baseline (median along the line)."""
+        if not self.baseline_pts:
+            return 0.78 * (self.y1 - self.y0)
+        ys = sorted(y for _, y in self.baseline_pts)
+        return ys[len(ys) // 2] - self.y0
+
+    def baseline_at(self, x: float) -> float:
+        pts = self.baseline_pts
+        if not pts:
+            return self.y0 + 0.78 * (self.y1 - self.y0)
+        if x <= pts[0][0]:
+            return pts[0][1]
+        for (xa, ya), (xb, yb) in zip(pts, pts[1:]):
+            if xa <= x <= xb:
+                return ya if xb == xa else ya + (yb - ya) * (x - xa) / (xb - xa)
+        return pts[-1][1]
+
+    def words(self) -> list[Word]:
+        out, start = [], None
+        for i, ch in enumerate(self.text + " "):
+            if ch.isspace():
+                if start is not None:
+                    out.append(Word(self.text[start:i], self.lefts[start], self.rights[i - 1], self))
+                    start = None
+            elif start is None:
+                start = i
+        return out
+
+
+def _line_from_record(rec) -> Line | None:
+    text = rec.prediction
+    if not text.strip():
+        return None
+    poly = rec.boundary or []
+    base = [tuple(map(float, p)) for p in (rec.baseline or [])]
+    xs = [p[0] for p in poly] or [p[0] for p in base]
+    ys = [p[1] for p in poly] or [p[1] for p in base]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    # Kraken gives each character a position (a degenerate polygon at the CTC peak; spaces span
+    # a short range). Character edges are the midpoints between neighbouring positions.
+    centers = []
+    for cut in rec.cuts:
+        cx = [p[0] for p in cut]
+        centers.append((min(cx) + max(cx)) / 2)
+    if len(centers) != len(text):
+        n = len(text)
+        centers = [x0 + (x1 - x0) * (i + 0.5) / n for i in range(n)]
+    lefts, rights = [], []
+    for i, c in enumerate(centers):
+        lefts.append(x0 if i == 0 else (centers[i - 1] + c) / 2)
+        rights.append(x1 if i == len(centers) - 1 else (c + centers[i + 1]) / 2)
+    return Line(text, x0, y0, x1, y1, sorted(base), lefts, rights)
+
+
+class Kraken:
+    """Baseline segmentation (Kraken's default model) + the Swedish fraktur recognition model."""
+
+    def __init__(self, model_path: Path):
+        warnings.filterwarnings("ignore")
+        logging.getLogger("kraken").setLevel(logging.ERROR)
+        from kraken.tasks import RecognitionTaskModel, SegmentationTaskModel
+        from kraken.configs import RecognitionInferenceConfig, SegmentationInferenceConfig
+
+        self.seg_model = SegmentationTaskModel.load_model()
+        self.rec_model = RecognitionTaskModel.load_model(str(model_path))
+        self.seg_cfg = SegmentationInferenceConfig()
+        self.rec_cfg = RecognitionInferenceConfig()
+
+    def lines(self, im) -> list[Line]:
+        seg = self.seg_model.predict(im, self.seg_cfg)
+        if not seg.lines:
+            return []
+        out = []
+        for rec in self.rec_model.predict(im, seg, self.rec_cfg):
+            line = _line_from_record(rec)
+            if line:
+                out.append(line)
+        return out
