@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.11,<3.14"
 dependencies = [
     "kraken>=7.3,<8",
-    "pymupdf>=1.24",
+    "pymupdf==1.26.7",
     "pymupdf-fonts>=1.0.5",
     "rapidfuzz>=3.0",
     "huggingface_hub>=0.24",
