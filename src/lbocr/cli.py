@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import json
+import os
+import tempfile
 import subprocess
 import sys
 import time
@@ -55,6 +58,33 @@ def cmd_run(a: argparse.Namespace) -> int:
             notify("lbocr", "Queued behind another OCR job")
         fcntl.flock(lock, fcntl.LOCK_EX)
 
+    state = {}
+
+    def write_status() -> None:
+        if a.status_file:
+            path = Path(a.status_file)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            fd, name = tempfile.mkstemp(prefix=".status-", dir=path.parent)
+            try:
+                with os.fdopen(fd, "w") as stream:
+                    json.dump(state, stream)
+                os.replace(name, path)
+            finally:
+                if os.path.exists(name):
+                    os.unlink(name)
+
+    def progress(page: int, total: int) -> None:
+        state.update(page=page, pages=total)
+        write_status()
+        if a.queue_root:
+            from .queue import wait_if_paused
+            wait_if_paused(Path(a.queue_root), state, write_status)
+
+    def before_publish() -> None:
+        if a.queue_root and a.queue_job:
+            from .queue import begin_publication
+            begin_publication(Path(a.queue_root), a.queue_job)
+
     started = time.time()
     names = ", ".join(f.name for f in files)
     if a.notify:
@@ -66,7 +96,9 @@ def cmd_run(a: argparse.Namespace) -> int:
                 log(f"{f}  [{opts.engine}]")
                 with pymupdf.open(f) as d:
                     opts.pages = parse_pages(a.pages, d.page_count)
-                results.append(process(f, opts, engines, log))
+                results.append(process(f, opts, engines, log, progress, before_publish))
+                state["results"] = {key: str(value) for key, value in results[-1].items()}
+                write_status()
     except BaseException as e:
         if a.notify and not isinstance(e, KeyboardInterrupt):
             notify("lbocr failed", f"{names}: {e}"[:200])
@@ -79,6 +111,18 @@ def cmd_run(a: argparse.Namespace) -> int:
         notify("lbocr done", f"{names} ({mins:.1f} min)")
         if results:
             subprocess.run(["open", "-R", str(results[-1]["pdf"])])
+    return 0
+
+
+def cmd_preview(a: argparse.Namespace) -> int:
+    import json
+    from .preview import render
+
+    try:
+        result = render(Path(a.pdf).expanduser(), a.page, Path(a.output).expanduser())
+    except (OSError, ValueError, RuntimeError) as exc:
+        sys.exit(f"Preview failed: {exc}")
+    print(json.dumps(result, ensure_ascii=False))
     return 0
 
 
@@ -124,8 +168,17 @@ def main(argv: list[str] | None = None) -> int:
                    help="keep the model's ſ/s as is (default); normalize: write ſ as s, so the PDF can be "
                         "searched with modern spelling; restore: turn s into ſ except at word end (swe19)")
     r.add_argument("--cpu", action="store_true", help="do not use the GPU for Swe19centOCR (very slow)")
+    r.add_argument("--status-file", help=argparse.SUPPRESS)
+    r.add_argument("--queue-root", help=argparse.SUPPRESS)
+    r.add_argument("--queue-job", help=argparse.SUPPRESS)
     r.add_argument("--notify", action="store_true", help="macOS notifications (used by Alfred)")
     r.set_defaults(func=cmd_run)
+
+    preview = sub.add_parser("preview", help="render up to three PDF pages")
+    preview.add_argument("pdf", help="PDF to preview")
+    preview.add_argument("--output", required=True, help="directory for preview images")
+    preview.add_argument("--page", type=int, help="first page to show (default: near the middle)")
+    preview.set_defaults(func=cmd_preview)
 
     s = sub.add_parser("setup", help="download models and llama.cpp")
     s.add_argument("--engines", default="fraktur,swe19", help="fraktur,swe19 (default: both)")
