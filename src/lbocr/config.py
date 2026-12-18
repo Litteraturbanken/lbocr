@@ -12,11 +12,12 @@ LOG_FILE = Path("~/Library/Logs/lbocr.log").expanduser()
 
 KRAKEN_REPO = "MagnusKolsjo/svensk-fraktur-kraken"
 KRAKEN_FILE = "svensk_fraktur.mlmodel"
+KRAKEN_REVISION = "d0b838733818208fea6323ebe46079a819f46c58"
 
 # Swe19centOCR (J0hanski, Apache-2.0), GGUF conversions by mradermacher.
 SWE19 = {
-    "8b": {"repo": "mradermacher/Swe19centOCR-8B-GGUF", "stem": "Swe19centOCR-8B"},
-    "2b": {"repo": "mradermacher/Swe19centOCR-2B-GGUF", "stem": "Swe19centOCR-2B"},
+    "8b": {"repo": "mradermacher/Swe19centOCR-8B-GGUF", "stem": "Swe19centOCR-8B",
+           "revision": "18b5bad07d4caaf54446360d244b4114858a3b91"},
 }
 SWE19_PROMPT = (
     "Transcribe the text exactly as it appears in the image. "

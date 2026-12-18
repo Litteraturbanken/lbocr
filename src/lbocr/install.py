@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import platform
 import re
 import shutil
@@ -19,26 +21,57 @@ from . import config
 GB = 1024**3
 
 
-def _hf(repo: str, filename: str, dest: Path) -> Path:
-    from huggingface_hub import hf_hub_download
+def _space(path: Path, needed: int, description: str) -> None:
+    free = shutil.disk_usage(path).free
+    required = needed + 512 * 1024**2
+    if free < required:
+        raise SystemExit(f"Not enough disk space for {description}: needs {required / GB:.2f} GiB including margin, {free / GB:.2f} GiB free")
+
+
+def _hash(path: Path, algorithm: str, prefix: bytes = b"") -> str:
+    digest = hashlib.new(algorithm)
+    digest.update(prefix)
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _hf(repo: str, filename: str, dest: Path, revision: str) -> Path:
+    from huggingface_hub import HfApi, hf_hub_download
+
+    info = HfApi().model_info(repo, revision=revision, files_metadata=True)
+    item = next((f for f in info.siblings if f.rfilename == filename), None)
+    if item is None or item.size is None or info.sha != revision:
+        raise SystemExit(f"Cannot determine the size or revision of {repo}/{filename}; no download started")
+    lfs = item.lfs or {}
+    sha256 = lfs.get("sha256") if isinstance(lfs, dict) else getattr(lfs, "sha256", None)
+    blob_id = getattr(item, "blob_id", None)
+    if not sha256 and not blob_id:
+        raise SystemExit(f"No checksum available for {repo}/{filename}; no download started")
+
+    def valid(path: Path) -> bool:
+        if not path.is_file() or path.stat().st_size != item.size:
+            return False
+        if sha256:
+            return _hash(path, "sha256") == sha256
+        return _hash(path, "sha1", f"blob {item.size}\0".encode()) == blob_id
 
     dest.mkdir(parents=True, exist_ok=True)
     target = dest / filename
     if target.exists():
-        print(f"  ✓ {filename} (already downloaded)")
+        if not valid(target):
+            raise SystemExit(f"Existing file failed verification: {target}. Move it aside and retry.")
+        print(f"  ✓ {filename} (verified)")
         return target
-    print(f"  ↓ {filename} from huggingface.co/{repo}")
-    return Path(hf_hub_download(repo, filename, local_dir=dest))
-
-
-def _hf_size(repo: str, filename: str) -> int:
-    from huggingface_hub import HfApi
-
-    try:
-        info = HfApi().model_info(repo, files_metadata=True)
-        return next(f.size or 0 for f in info.siblings if f.rfilename == filename)
-    except Exception:
-        return 0
+    _space(dest, item.size, filename)
+    print(f"  ↓ {filename} from huggingface.co/{repo} at {info.sha}")
+    with tempfile.TemporaryDirectory(prefix=".lbocr-download-", dir=dest) as tmp:
+        downloaded = Path(hf_hub_download(repo, filename, revision=info.sha, local_dir=tmp))
+        if not valid(downloaded):
+            raise SystemExit(f"Verification failed for {repo}/{filename}")
+        os.replace(downloaded, target)
+    return target
 
 
 def _github_json(url: str):
@@ -48,80 +81,86 @@ def _github_json(url: str):
         return json.load(r)
 
 
-def _llama_asset(build: str) -> tuple[str, str]:
+def _llama_asset(build: str) -> tuple[str, dict]:
     base = "https://api.github.com/repos/ggml-org/llama.cpp/releases"
     releases = _github_json(f"{base}?per_page=30") if build == "latest" else [_github_json(f"{base}/tags/{build}")]
     for rel in releases:
-        for a in rel["assets"]:
-            if re.search(r"bin-macos-arm64\.(tar\.gz|zip)$", a["name"]):
-                return rel["tag_name"], a["browser_download_url"]
+        for asset in rel["assets"]:
+            if re.search(r"bin-macos-arm64\.(tar\.gz|zip)$", asset["name"]):
+                return rel["tag_name"], asset
     raise SystemExit(f"No macOS arm64 build of llama.cpp found for {build!r}")
 
 
 def install_llama(build: str) -> Path:
-    tag, url = _llama_asset(build)
-    dest = config.HOME / "llama.cpp" / tag
-    found = list(dest.rglob("llama-server")) if dest.exists() else []
-    if found:
-        print(f"  ✓ llama.cpp {tag} (already installed)")
-        return found[0]
+    tag, asset = _llama_asset(build)
+    parent = config.HOME / "llama.cpp"
+    parent.mkdir(parents=True, exist_ok=True)
+    dest = parent / tag
+    marker = dest / ".lbocr-complete"
+    if dest.exists():
+        servers = list(dest.rglob("llama-server"))
+        if marker.is_file() and len(servers) == 1 and marker.read_text().strip() == asset.get("digest"):
+            print(f"  ✓ llama.cpp {tag} (previously verified)")
+            return servers[0]
+        raise SystemExit(f"Existing llama.cpp installation cannot be verified: {dest}. Move it aside and retry.")
+    size = asset.get("size")
+    digest = asset.get("digest")
+    if not isinstance(size, int) or size <= 0 or not digest or not digest.startswith("sha256:"):
+        raise SystemExit(f"Missing size or SHA-256 for llama.cpp {tag}; no download started")
+    _space(parent, size, f"llama.cpp {tag} archive")
     print(f"  ↓ llama.cpp {tag} (prebuilt for Apple Silicon)")
-    with tempfile.TemporaryDirectory() as tmp:
-        archive = Path(tmp) / url.rsplit("/", 1)[-1]
-        urllib.request.urlretrieve(url, archive)
-        dest.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".lbocr-llama-", dir=parent) as tmp:
+        tmpdir = Path(tmp)
+        archive = tmpdir / asset["name"]
+        urllib.request.urlretrieve(asset["browser_download_url"], archive)
+        if archive.stat().st_size != size or _hash(archive, "sha256") != digest[7:]:
+            raise SystemExit("llama.cpp archive failed size or SHA-256 verification")
+        staged = tmpdir / "unpacked"
+        staged.mkdir()
         if archive.name.endswith(".zip"):
             with zipfile.ZipFile(archive) as z:
-                z.extractall(dest)
+                _space(parent, sum(item.file_size for item in z.infolist()), "llama.cpp extraction")
+                if any(Path(item.filename).is_absolute() or ".." in Path(item.filename).parts for item in z.infolist()):
+                    raise SystemExit("Unsafe path in llama.cpp archive")
+                z.extractall(staged)
         else:
             with tarfile.open(archive) as t:
-                t.extractall(dest, filter="data")
-    server = next(dest.rglob("llama-server"))
-    for f in server.parent.iterdir():
-        if f.is_file() and not f.suffix:
-            f.chmod(0o755)
-    # Files fetched by a browser get a quarantine flag; ours shouldn't, but clear it to be sure.
-    subprocess.run(["xattr", "-dr", "com.apple.quarantine", str(dest)], capture_output=True)
-    out = subprocess.run([str(server), "--version"], capture_output=True, text=True)
-    if out.returncode != 0:
-        raise SystemExit(f"llama-server does not run:\n{out.stdout}{out.stderr}")
-    return server
+                _space(parent, sum(item.size for item in t.getmembers() if item.isfile()), "llama.cpp extraction")
+                t.extractall(staged, filter="data")
+        servers = list(staged.rglob("llama-server"))
+        if len(servers) != 1 or not servers[0].is_file():
+            raise SystemExit("llama.cpp archive must contain one llama-server")
+        server = servers[0]
+        for f in server.parent.iterdir():
+            if f.is_file() and not f.suffix:
+                f.chmod(0o755)
+        out = subprocess.run([str(server), "--version"], capture_output=True, text=True)
+        if out.returncode != 0:
+            raise SystemExit(f"llama-server does not run:\n{out.stdout}{out.stderr}")
+        relative = server.relative_to(staged)
+        (staged / marker.name).write_text(digest + "\n")
+        os.rename(staged, dest)
+    return dest / relative
 
 
-def run(engines: list[str], swe19_sizes: list[str], quant: str | None, llama_build: str) -> None:
+def run(engines: list[str], quant: str | None, llama_build: str) -> None:
     if sys.platform != "darwin" or platform.machine() != "arm64":
-        print("Warning: lbocr is made for Macs with Apple Silicon (M1 or later). "
-              "Kraken will work elsewhere; Swe19centOCR setup will not.")
+        raise SystemExit("lbocr setup requires a Mac with Apple Silicon")
+    if not engines or any(engine not in {"fraktur", "swe19"} for engine in engines):
+        raise SystemExit("Invalid engines; choose fraktur, swe19, or fraktur,swe19")
     cfg = config.load()
-    ram = config.total_ram_gb()
     quant = quant or config.default_quant()
     config.HOME.mkdir(parents=True, exist_ok=True)
-    free = shutil.disk_usage(config.HOME).free / GB
-    print(f"Installing into {config.HOME}  (RAM {ram:.0f} GB, free disk {free:.0f} GB)")
-
-    if "fraktur" in engines:
-        print("Kraken, Swedish fraktur model (MagnusKolsjo/svensk-fraktur-kraken, CC-BY-4.0):")
-        _hf(config.KRAKEN_REPO, config.KRAKEN_FILE, config.kraken_model().parent)
+    print(f"Installing into {config.HOME}  (RAM {config.total_ram_gb():.0f} GiB)")
+    print("Kraken, Swedish fraktur model:")
+    _hf(config.KRAKEN_REPO, config.KRAKEN_FILE, config.kraken_model().parent, config.KRAKEN_REVISION)
     if "swe19" in engines:
-        if "fraktur" not in engines and not config.kraken_model().exists():
-            print("Kraken model (needed for line positions):")
-            _hf(config.KRAKEN_REPO, config.KRAKEN_FILE, config.kraken_model().parent)
         cfg["llama_server"] = str(install_llama(llama_build))
-        cfg.setdefault("swe19", {})
-        for size in swe19_sizes:
-            if size == "8b" and ram <= 8:
-                print("  ! 8 GB of RAM is too little for the 8B model; use --swe19 2b")
-            m = config.SWE19[size]
-            model, mmproj = config.swe19_files(size, quant)
-            missing = [f.name for f in (model, mmproj) if not f.exists()]
-            need = sum(_hf_size(m["repo"], name) for name in missing) / GB + 0.5 if missing else 0
-            if free < need:
-                raise SystemExit(f"Not enough disk space for Swe19centOCR-{size} {quant}: "
-                                 f"needs {need:.1f} GB, {free:.1f} GB free.")
-            print(f"Swe19centOCR-{size.upper()} {quant} (J0hanski, Apache-2.0; GGUF by mradermacher):")
-            _hf(m["repo"], model.name, model.parent)
-            _hf(m["repo"], mmproj.name, mmproj.parent)
-            cfg["swe19"][size] = quant
+        model, mmproj = config.swe19_files("8b", quant)
+        print(f"Swe19centOCR-8B {quant}:")
+        _hf(config.SWE19["8b"]["repo"], model.name, model.parent, config.SWE19["8b"]["revision"])
+        _hf(config.SWE19["8b"]["repo"], mmproj.name, mmproj.parent, config.SWE19["8b"]["revision"])
+        cfg.setdefault("swe19", {})["8b"] = quant
     config.save(cfg)
     print("\nSetup complete. Try:  lbocr run --proof --pages 1-2 some.pdf")
 
@@ -140,7 +179,8 @@ def doctor() -> int:
     line(config.kraken_model().exists(), "Kraken fraktur model", str(config.kraken_model()))
     server = cfg.get("llama_server")
     line(bool(server and Path(server).exists()), "llama-server", server or "not installed (only needed for swe19)")
-    for size, quant in cfg.get("swe19", {}).items():
-        model, mmproj = config.swe19_files(size, quant)
-        line(model.exists() and mmproj.exists(), f"Swe19centOCR-{size.upper()} {quant}", str(model.parent))
+    quant = cfg.get("swe19", {}).get("8b")
+    if quant:
+        model, mmproj = config.swe19_files("8b", quant)
+        line(model.exists() and mmproj.exists(), f"Swe19centOCR-8B {quant}", str(model.parent))
     return 0 if ok else 1

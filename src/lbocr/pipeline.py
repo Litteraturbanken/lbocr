@@ -17,7 +17,6 @@ from .layout import Kraken
 @dataclass
 class Options:
     engine: str = "fraktur"          # "fraktur" (Kraken) or "swe19" (Swe19centOCR)
-    swe19_size: str = "8b"
     proof: bool = False
     txt: bool = False
     long_s: str = "keep"             # keep | normalize (ſ→s) | restore (s→ſ, for swe19)
@@ -39,7 +38,7 @@ def parse_pages(spec: str | None, n: int) -> list[int] | None:
 
 
 def tag(opts: Options) -> str:
-    return "fraktur" if opts.engine == "fraktur" else f"swe19-{opts.swe19_size}"
+    return "fraktur" if opts.engine == "fraktur" else "swe19-8b"
 
 
 def output_paths(src: Path, opts: Options) -> dict[str, Path]:
@@ -63,14 +62,13 @@ class Engines(contextlib.AbstractContextManager):
             raise SystemExit("The Kraken model is not installed. Run: lbocr setup")
         self.swe19 = None
         if opts.engine == "swe19":
-            quant = cfg.get("swe19", {}).get(opts.swe19_size)
+            quant = cfg.get("swe19", {}).get("8b")
             server = cfg.get("llama_server")
             if not quant or not server or not Path(server).exists():
-                raise SystemExit(f"Swe19centOCR-{opts.swe19_size} is not installed. "
-                                 f"Run: lbocr setup --swe19 {opts.swe19_size}")
-            model, mmproj = config.swe19_files(opts.swe19_size, quant)
+                raise SystemExit("Swe19centOCR-8B is not installed. Run: lbocr setup")
+            model, mmproj = config.swe19_files("8b", quant)
             from .vlm import Swe19
-            log(f"Starting Swe19centOCR-{opts.swe19_size.upper()} ({quant}) …")
+            log(f"Starting Swe19centOCR-8B ({quant}) …")
             self.swe19 = Swe19(Path(server), model, mmproj, gpu=opts.gpu).__enter__()
         log("Loading Kraken …")
         self.kraken = Kraken(km)

@@ -37,7 +37,7 @@ def cmd_run(a: argparse.Namespace) -> int:
     missing = [f for f in files if not f.is_file()]
     if missing:
         sys.exit(f"Not found: {', '.join(map(str, missing))}")
-    opts = Options(engine=a.engine, swe19_size=a.swe19_size, proof=a.proof, txt=a.txt,
+    opts = Options(engine=a.engine, proof=a.proof, txt=a.txt,
                    long_s=a.long_s, out_dir=Path(a.out_dir).expanduser() if a.out_dir else None,
                    gpu=not a.cpu)
 
@@ -86,8 +86,7 @@ def cmd_setup(a: argparse.Namespace) -> int:
     from . import install
 
     engines = [e.strip() for e in a.engines.split(",")]
-    sizes = ["8b", "2b"] if a.swe19 == "both" else [a.swe19]
-    install.run(engines, sizes, a.quant, a.llama_build)
+    install.run(engines, a.quant, a.llama_build)
     return 0
 
 
@@ -117,7 +116,6 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("inputs", nargs="+", help="PDF files (each page an image)")
     r.add_argument("-e", "--engine", choices=["fraktur", "swe19"], default="fraktur",
                    help="fraktur = Kraken, for blackletter (default); swe19 = Swe19centOCR, for roman type")
-    r.add_argument("--swe19-size", choices=["8b", "2b"], default="8b")
     r.add_argument("-p", "--proof", action="store_true", help="also write a proof PDF: the text in black on white")
     r.add_argument("--txt", action="store_true", help="also write the plain text")
     r.add_argument("--pages", help="only these pages, e.g. 1-3,7 (the output then holds only them)")
@@ -131,7 +129,6 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("setup", help="download models and llama.cpp")
     s.add_argument("--engines", default="fraktur,swe19", help="fraktur,swe19 (default: both)")
-    s.add_argument("--swe19", choices=["8b", "2b", "both"], default="8b", help="Swe19centOCR size (default 8b)")
     s.add_argument("--quant", help="GGUF quantization (default: Q4_K_M with ≤24 GB RAM, else Q8_0)")
     s.add_argument("--llama-build", default=config.LLAMA_BUILD, help="llama.cpp release tag, or 'latest'")
     s.set_defaults(func=cmd_setup)
