@@ -1,0 +1,30 @@
+#!/bin/zsh
+# Find the Python environment that contains the installed lbocr tool.
+set -u
+marker="$HOME/Library/Application Support/lbocr/workflow-python-path"
+if [[ -r "$marker" ]]; then
+  IFS= read -r candidate < "$marker" || true
+  if [[ -n "$candidate" && -x "$candidate" ]]; then
+    print -r -- "$candidate"
+    exit 0
+  fi
+fi
+if [[ -n "${UV_TOOL_DIR:-}" && -x "$UV_TOOL_DIR/lbocr/bin/python" ]]; then
+  print -r -- "$UV_TOOL_DIR/lbocr/bin/python"
+  exit 0
+fi
+for uv in "${commands[uv]:-}" /opt/homebrew/bin/uv; do
+  if [[ -n "$uv" && -x "$uv" ]]; then
+    tool_dir=$("$uv" tool dir 2>/dev/null) || continue
+    if [[ -x "$tool_dir/lbocr/bin/python" ]]; then
+      print -r -- "$tool_dir/lbocr/bin/python"
+      exit 0
+    fi
+  fi
+done
+candidate="$HOME/.local/share/uv/tools/lbocr/bin/python"
+if [[ -x "$candidate" ]]; then
+  print -r -- "$candidate"
+  exit 0
+fi
+exit 1

@@ -1,0 +1,710 @@
+{
+  "bundleid": "se.litteraturbanken.lbocr.ui",
+  "variablesconfig": {
+    "input": {
+      "src": "args"
+    },
+    "alfred_workflow_data": {
+      "src": "variable",
+      "scriptenv": true
+    },
+    "alfred_workflow_cache": {
+      "src": "variable",
+      "scriptenv": true
+    }
+  },
+  "variables": {
+    "page": "0",
+    "file": "",
+    "pending": "[]",
+    "view": "queue",
+    "revision": "",
+    "review_id": ""
+  },
+  "pulse": {
+    "src": "./scripts/ui",
+    "args": [
+      "pulse",
+      "{var:view}",
+      "{var:revision}",
+      "{var:review_id}"
+    ],
+    "interval": 2
+  },
+  "window": {
+    "title": "Litteraturbanken OCR",
+    "size": {
+      "width": 960,
+      "height": 660
+    },
+    "minsize": {
+      "width": 720,
+      "height": 490
+    },
+    "frameautosave": true,
+    "padding": 0,
+    "toolbar": {
+      "type": "unified"
+    },
+    "root": {
+      "type": "view",
+      "layout": "border",
+      "spacing": 0,
+      "events": [
+        {
+          "triggers": "launched",
+          "action": {
+            "type": "script",
+            "src": "./scripts/ui",
+            "args": [
+              "init",
+              "{var:input}"
+            ]
+          }
+        },
+        {
+          "triggers": "quit",
+          "action": {
+            "type": "script",
+            "src": "./scripts/ui",
+            "args": [
+              "closed"
+            ]
+          }
+        }
+      ],
+      "components": [
+        {
+          "type": "view",
+          "layout": "border",
+          "spacing": 8,
+          "constraints": {
+            "region": "top",
+            "insets": {
+              "left": 88,
+              "right": 18,
+              "top": 5,
+              "bottom": 5
+            },
+            "size": {
+              "height": 44
+            }
+          },
+          "components": [
+            {
+              "type": "label",
+              "text": "Litteraturbanken OCR",
+              "font": {
+                "weight": "semibold",
+                "size": "medium"
+              },
+              "constraints": {
+                "region": "left",
+                "position": "centre",
+                "size": {
+                  "height": 20
+                }
+              }
+            },
+            {
+              "type": "view",
+              "layout": "inline",
+              "direction": "horizontal",
+              "spacing": 8,
+              "components": [
+                {
+                  "type": "button",
+                  "text": "Kö",
+                  "events": [
+                    {
+                      "triggers": "actioned",
+                      "action": {
+                        "type": "script",
+                        "src": "./scripts/ui",
+                        "args": [
+                          "view",
+                          "queue"
+                        ]
+                      }
+                    }
+                  ],
+                  "id": "queue_view",
+                  "enabled": false,
+                  "bordered": true,
+                  "font": {
+                    "size": "default",
+                    "weight": "semibold"
+                  },
+                  "contenttintcolour": "controlAccentColor",
+                  "constraints": {
+                    "position": "centre",
+                    "size": {
+                      "height": 28
+                    }
+                  }
+                },
+                {
+                  "type": "button",
+                  "text": "Historik",
+                  "events": [
+                    {
+                      "triggers": "actioned",
+                      "action": {
+                        "type": "script",
+                        "src": "./scripts/ui",
+                        "args": [
+                          "view",
+                          "history"
+                        ]
+                      }
+                    }
+                  ],
+                  "id": "history_view",
+                  "bordered": true,
+                  "enabled": true,
+                  "font": {
+                    "size": "default",
+                    "weight": "regular"
+                  },
+                  "contenttintcolour": "secondaryLabelColor",
+                  "constraints": {
+                    "position": "centre",
+                    "size": {
+                      "height": 28
+                    }
+                  }
+                }
+              ],
+              "constraints": {
+                "region": "right",
+                "position": "centre",
+                "size": {
+                  "height": 28
+                }
+              }
+            },
+            {
+              "type": "view",
+              "layout": "inline",
+              "direction": "horizontal",
+              "spacing": 4,
+              "constraints": {
+                "region": "centre",
+                "position": "left",
+                "size": {
+                  "width": 330,
+                  "height": 28
+                },
+                "insets": {
+                  "left": 20
+                }
+              },
+              "components": [
+                {
+                  "type": "button",
+                  "text": "Lägg till PDF",
+                  "tooltip": "Välj fler PDF-filer för granskning",
+                  "events": [
+                    {
+                      "triggers": "actioned",
+                      "action": {
+                        "type": "json",
+                        "src": {
+                          "opendialog": {
+                            "filetypes": [
+                              "com.adobe.pdf"
+                            ],
+                            "multiselect": true,
+                            "prompt": "Lägg till",
+                            "message": "Välj PDF-filer",
+                            "setvariable": "picked_pdfs",
+                            "action": {
+                              "type": "script",
+                              "src": "./scripts/ui",
+                              "args": [
+                                "receive",
+                                "{var:picked_pdfs}"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "text": "",
+                  "events": [
+                    {
+                      "triggers": "actioned",
+                      "action": {
+                        "type": "script",
+                        "src": "./scripts/ui",
+                        "args": [
+                          "toggle_pause"
+                        ]
+                      }
+                    }
+                  ],
+                  "id": "pause_button",
+                  "constraints": {
+                    "position": "centre",
+                    "size": {
+                      "width": 34,
+                      "height": 28
+                    }
+                  },
+                  "bordered": true,
+                  "tooltip": "Pausa efter aktuell sida",
+                  "accessibility": {
+                    "label": "Pausa kön"
+                  },
+                  "font": {
+                    "size": 14
+                  },
+                  "image": {
+                    "type": "symbol",
+                    "src": "pause.fill"
+                  }
+                },
+                {
+                  "id": "status",
+                  "type": "label",
+                  "text": "",
+                  "colour": "secondaryLabelColor",
+                  "linebreak": "truncatetail",
+                  "constraints": {
+                    "position": "centre",
+                    "size": {
+                      "width": 170,
+                      "height": 20
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "main",
+          "type": "view",
+          "layout": "border",
+          "spacing": 0,
+          "constraints": {
+            "region": "centre"
+          },
+          "components": [
+            {
+              "type": "view",
+              "layout": "border",
+              "spacing": 1,
+              "constraints": {
+                "region": "centre"
+              },
+              "components": [
+                {
+                  "type": "view",
+                  "layout": "border",
+                  "background": "controlBackgroundColor",
+                  "padding": 6,
+                  "constraints": {
+                    "region": "top",
+                    "size": {
+                      "height": 28
+                    }
+                  },
+                  "components": [
+                    {
+                      "type": "label",
+                      "text": "Körningar",
+                      "font": {
+                        "size": "small",
+                        "weight": "semibold"
+                      },
+                      "colour": "secondaryLabelColor",
+                      "constraints": {
+                        "region": "left",
+                        "position": "centre",
+                        "insets": {
+                          "left": 8
+                        }
+                      }
+                    }
+                  ],
+                  "border": {
+                    "width": 1,
+                    "colour": "separatorColor"
+                  }
+                },
+                {
+                  "id": "job_list",
+                  "type": "dataview",
+                  "placeholder": "Inga körningar",
+                  "cell": {
+                    "height": 74,
+                    "root": {
+                      "id": "job_row",
+                      "type": "view",
+                      "layout": "border",
+                      "padding": 7,
+                      "spacing": 6,
+                      "components": [
+                        {
+                          "type": "imageview",
+                          "image": {
+                            "type": "symbol",
+                            "src": "doc.text"
+                          },
+                          "resize": "fit",
+                          "constraints": {
+                            "region": "left",
+                            "size": {
+                              "width": 24
+                            },
+                            "insets": {
+                              "left": 8,
+                              "right": 12,
+                              "top": 12,
+                              "bottom": 12
+                            }
+                          },
+                          "accessibility": {
+                            "label": "PDF"
+                          }
+                        },
+                        {
+                          "type": "view",
+                          "layout": "inline",
+                          "direction": "horizontal",
+                          "spacing": 6,
+                          "components": [
+                            {
+                              "type": "button",
+                              "text": "",
+                              "events": [
+                                {
+                                  "triggers": "actioned",
+                                  "action": {
+                                    "type": "script",
+                                    "src": "./scripts/ui",
+                                    "args": [
+                                      "reveal",
+                                      "{data:uid}"
+                                    ]
+                                  }
+                                }
+                              ],
+                              "image": {
+                                "type": "symbol",
+                                "src": "folder"
+                              },
+                              "tooltip": "Visa filen i Finder",
+                              "accessibility": {
+                                "label": "Visa filen i Finder"
+                              },
+                              "bordered": false,
+                              "font": {
+                                "size": 14
+                              },
+                              "constraints": {
+                                "position": "centre",
+                                "size": {
+                                  "width": 26,
+                                  "height": 26
+                                }
+                              }
+                            },
+                            {
+                              "type": "button",
+                              "text": "",
+                              "events": [
+                                {
+                                  "triggers": "actioned",
+                                  "action": {
+                                    "type": "script",
+                                    "src": "./scripts/ui",
+                                    "args": [
+                                      "openlog",
+                                      "{data:uid}"
+                                    ]
+                                  }
+                                }
+                              ],
+                              "image": {
+                                "type": "symbol",
+                                "src": "doc.text"
+                              },
+                              "tooltip": "Öppna loggen",
+                              "accessibility": {
+                                "label": "Öppna loggen"
+                              },
+                              "id": "open_log",
+                              "bordered": false,
+                              "font": {
+                                "size": 14
+                              },
+                              "constraints": {
+                                "position": "centre",
+                                "size": {
+                                  "width": 26,
+                                  "height": 26
+                                }
+                              }
+                            },
+                            {
+                              "type": "view",
+                              "layout": "stack",
+                              "constraints": {
+                                "position": "centre",
+                                "size": {
+                                  "width": 26,
+                                  "height": 26
+                                }
+                              },
+                              "components": [
+                                {
+                                  "type": "button",
+                                  "text": "",
+                                  "events": [
+                                    {
+                                      "triggers": "actioned",
+                                      "action": {
+                                        "type": "script",
+                                        "src": "./scripts/ui",
+                                        "args": [
+                                          "cancel",
+                                          "{data:uid}"
+                                        ]
+                                      },
+                                      "confirm": {
+                                        "message": "Avbryt OCR-körningen?",
+                                        "informativetext": "Arbetet för det här verket avbryts.",
+                                        "confirmbuttontext": "Avbryt körning",
+                                        "cancelbuttontext": "Fortsätt"
+                                      }
+                                    }
+                                  ],
+                                  "image": {
+                                    "type": "symbol",
+                                    "src": "xmark.circle"
+                                  },
+                                  "tooltip": "Avbryt körningen",
+                                  "accessibility": {
+                                    "label": "Avbryt körningen"
+                                  },
+                                  "id": "cancel_run",
+                                  "bordered": false,
+                                  "font": {
+                                    "size": 14
+                                  },
+                                  "constraints": {
+                                    "position": "centre",
+                                    "size": {
+                                      "width": 26,
+                                      "height": 26
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "button",
+                                  "text": "",
+                                  "events": [
+                                    {
+                                      "triggers": "actioned",
+                                      "action": {
+                                        "type": "script",
+                                        "src": "./scripts/ui",
+                                        "args": [
+                                          "cancel",
+                                          "{data:uid}"
+                                        ]
+                                      }
+                                    }
+                                  ],
+                                  "image": {
+                                    "type": "symbol",
+                                    "src": "xmark.circle"
+                                  },
+                                  "tooltip": "Ta bort ur kön",
+                                  "accessibility": {
+                                    "label": "Ta bort ur kön"
+                                  },
+                                  "id": "cancel_wait",
+                                  "bordered": false,
+                                  "font": {
+                                    "size": 14
+                                  },
+                                  "constraints": {
+                                    "position": "centre",
+                                    "size": {
+                                      "width": 26,
+                                      "height": 26
+                                    }
+                                  }
+                                },
+                                {
+                                  "id": "dismiss_job",
+                                  "type": "button",
+                                  "text": "",
+                                  "image": {
+                                    "type": "symbol",
+                                    "src": "xmark.circle"
+                                  },
+                                  "tooltip": "Ta bort från kön",
+                                  "accessibility": {
+                                    "label": "Ta bort från kön"
+                                  },
+                                  "events": [
+                                    {
+                                      "triggers": "actioned",
+                                      "action": {
+                                        "type": "script",
+                                        "src": "./scripts/ui",
+                                        "args": [
+                                          "dismiss",
+                                          "{data:uid}"
+                                        ]
+                                      }
+                                    }
+                                  ],
+                                  "bordered": false,
+                                  "font": {
+                                    "size": 14
+                                  },
+                                  "constraints": {
+                                    "position": "centre",
+                                    "size": {
+                                      "width": 26,
+                                      "height": 26
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          ],
+                          "constraints": {
+                            "region": "right",
+                            "insets": {
+                              "left": 14,
+                              "right": 8
+                            }
+                          }
+                        },
+                        {
+                          "type": "view",
+                          "layout": "inline",
+                          "direction": "vertical",
+                          "spacing": 4,
+                          "components": [
+                            {
+                              "id": "title",
+                              "type": "label",
+                              "text": "",
+                              "font": {
+                                "weight": "semibold"
+                              },
+                              "linebreak": "truncatemiddle"
+                            },
+                            {
+                              "type": "view",
+                              "layout": "stack",
+                              "constraints": {
+                                "size": {
+                                  "height": 8
+                                }
+                              },
+                              "components": [
+                                {
+                                  "id": "bar_running",
+                                  "type": "progress",
+                                  "progress": 0,
+                                  "thickness": 5,
+                                  "colour": "systemBlueColor",
+                                  "hidden": true
+                                },
+                                {
+                                  "id": "bar_done",
+                                  "type": "progress",
+                                  "progress": 0,
+                                  "thickness": 5,
+                                  "colour": "systemGreenColor",
+                                  "hidden": true
+                                },
+                                {
+                                  "id": "bar_failed",
+                                  "type": "progress",
+                                  "progress": 0,
+                                  "thickness": 5,
+                                  "colour": "systemRedColor",
+                                  "hidden": true
+                                },
+                                {
+                                  "id": "bar_queued",
+                                  "type": "progress",
+                                  "progress": 0,
+                                  "thickness": 5,
+                                  "colour": "systemGrayColor",
+                                  "hidden": true
+                                },
+                                {
+                                  "id": "bar_paused",
+                                  "type": "progress",
+                                  "progress": 0,
+                                  "thickness": 5,
+                                  "colour": "systemOrangeColor",
+                                  "hidden": true
+                                }
+                              ]
+                            },
+                            {
+                              "id": "job_state",
+                              "type": "label",
+                              "text": "",
+                              "font": {
+                                "size": "small"
+                              },
+                              "colour": "secondaryLabelColor",
+                              "linebreak": "truncatetail"
+                            }
+                          ],
+                          "constraints": {
+                            "region": "centre"
+                          }
+                        }
+                      ]
+                    },
+                    "init": {
+                      "job_row.background": "windowBackgroundColor",
+                      "cancel_run.hidden": true,
+                      "cancel_wait.hidden": true,
+                      "dismiss_job.hidden": true,
+                      "bar_running.hidden": true,
+                      "bar_done.hidden": true,
+                      "bar_failed.hidden": true,
+                      "bar_queued.hidden": true,
+                      "bar_paused.hidden": true
+                    }
+                  },
+                  "data": {
+                    "type": "basic",
+                    "src": []
+                  },
+                  "constraints": {
+                    "region": "centre"
+                  },
+                  "spacing": 0,
+                  "padding": 0
+                }
+              ]
+            }
+          ],
+          "padding": 0
+        }
+      ]
+    },
+    "titlevisibility": false,
+    "titlebarappearstransparent": true,
+    "fullsizecontentview": true
+  }
+}

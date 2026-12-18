@@ -1,0 +1,403 @@
+{
+  "id": "review",
+  "type": "view",
+  "layout": "border",
+  "spacing": 10,
+  "constraints": {
+    "region": "top",
+    "insets": {
+      "left": 12,
+      "right": 12,
+      "top": 12,
+      "bottom": 12
+    }
+  },
+  "components": [
+    {
+      "type": "view",
+      "layout": "border",
+      "constraints": {
+        "region": "top"
+      },
+      "components": [
+        {
+          "id": "file_name",
+          "type": "label",
+          "text": "",
+          "linebreak": "truncatemiddle",
+          "font": {
+            "weight": "medium"
+          }
+        }
+      ]
+    },
+    {
+      "type": "view",
+      "layout": "border",
+      "spacing": 4,
+      "constraints": {
+        "region": "centre",
+        "size": {
+          "height": 205
+        }
+      },
+      "components": [
+        {
+          "type": "view",
+          "layout": "grid",
+          "rows": 1,
+          "cols": 3,
+          "spacing": 8,
+          "constraints": {
+            "region": "centre"
+          },
+          "components": [
+            {
+              "type": "view",
+              "layout": "stack",
+              "components": [
+                {
+                  "id": "image0",
+                  "type": "imageview",
+                  "resize": "fit"
+                },
+                {
+                  "id": "zoom0",
+                  "type": "button",
+                  "text": "",
+                  "bordered": false,
+                  "tooltip": "Förstora sidan",
+                  "accessibility": {
+                    "label": "Förstora förhandsvisning 1"
+                  },
+                  "events": [
+                    {
+                      "triggers": "actioned",
+                      "action": {
+                        "type": "script",
+                        "src": "./scripts/ui",
+                        "args": [
+                          "zoom",
+                          "{var:file}",
+                          "{var:page}",
+                          "0"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "view",
+              "layout": "stack",
+              "components": [
+                {
+                  "id": "image1",
+                  "type": "imageview",
+                  "resize": "fit"
+                },
+                {
+                  "id": "zoom1",
+                  "type": "button",
+                  "text": "",
+                  "bordered": false,
+                  "tooltip": "Förstora sidan",
+                  "accessibility": {
+                    "label": "Förstora förhandsvisning 2"
+                  },
+                  "events": [
+                    {
+                      "triggers": "actioned",
+                      "action": {
+                        "type": "script",
+                        "src": "./scripts/ui",
+                        "args": [
+                          "zoom",
+                          "{var:file}",
+                          "{var:page}",
+                          "1"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "view",
+              "layout": "stack",
+              "components": [
+                {
+                  "id": "image2",
+                  "type": "imageview",
+                  "resize": "fit"
+                },
+                {
+                  "id": "zoom2",
+                  "type": "button",
+                  "text": "",
+                  "bordered": false,
+                  "tooltip": "Förstora sidan",
+                  "accessibility": {
+                    "label": "Förstora förhandsvisning 3"
+                  },
+                  "events": [
+                    {
+                      "triggers": "actioned",
+                      "action": {
+                        "type": "script",
+                        "src": "./scripts/ui",
+                        "args": [
+                          "zoom",
+                          "{var:file}",
+                          "{var:page}",
+                          "2"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "view",
+          "layout": "stack",
+          "constraints": {
+            "region": "bottom",
+            "size": {
+              "height": 32
+            }
+          },
+          "components": [
+            {
+              "type": "view",
+              "layout": "inline",
+              "direction": "horizontal",
+              "spacing": 8,
+              "components": [
+                {
+                  "type": "button",
+                  "text": "",
+                  "events": [
+                    {
+                      "triggers": "actioned",
+                      "action": {
+                        "type": "script",
+                        "src": "./scripts/ui",
+                        "args": [
+                          "preview",
+                          "{var:file}",
+                          "{var:page}",
+                          "-3"
+                        ]
+                      }
+                    }
+                  ],
+                  "image": {
+                    "type": "symbol",
+                    "src": "chevron.left"
+                  },
+                  "tooltip": "Föregående tre sidor",
+                  "accessibility": {
+                    "label": "Föregående tre sidor"
+                  },
+                  "bordered": false,
+                  "font": {
+                    "size": 14
+                  },
+                  "constraints": {
+                    "position": "centre",
+                    "size": {
+                      "width": 28,
+                      "height": 28
+                    }
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "page_label",
+                  "text": "",
+                  "textalign": "centre",
+                  "constraints": {
+                    "position": "centre",
+                    "size": {
+                      "height": 20
+                    }
+                  }
+                },
+                {
+                  "type": "button",
+                  "text": "",
+                  "events": [
+                    {
+                      "triggers": "actioned",
+                      "action": {
+                        "type": "script",
+                        "src": "./scripts/ui",
+                        "args": [
+                          "preview",
+                          "{var:file}",
+                          "{var:page}",
+                          "3"
+                        ]
+                      }
+                    }
+                  ],
+                  "image": {
+                    "type": "symbol",
+                    "src": "chevron.right"
+                  },
+                  "tooltip": "Nästa tre sidor",
+                  "accessibility": {
+                    "label": "Nästa tre sidor"
+                  },
+                  "bordered": false,
+                  "font": {
+                    "size": 14
+                  },
+                  "constraints": {
+                    "position": "centre",
+                    "size": {
+                      "width": 28,
+                      "height": 28
+                    }
+                  }
+                }
+              ],
+              "constraints": {
+                "position": "centre",
+                "size": {
+                  "width": 190,
+                  "height": 30
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "view",
+      "layout": "inline",
+      "direction": "vertical",
+      "spacing": 10,
+      "constraints": {
+        "region": "right",
+        "size": {
+          "width": 180
+        },
+        "insets": {
+          "left": 16
+        }
+      },
+      "components": [
+        {
+          "type": "label",
+          "text": "Tryckstil",
+          "font": {
+            "size": "small",
+            "weight": "medium"
+          },
+          "colour": "secondaryLabelColor"
+        },
+        {
+          "type": "picker",
+          "id": "engine",
+          "selected": "fraktur",
+          "items": [
+            {
+              "text": "Fraktur",
+              "value": "fraktur"
+            },
+            {
+              "text": "Antikva",
+              "value": "swe19"
+            }
+          ],
+          "tooltip": "Välj tryckstil"
+        },
+        {
+          "type": "checkbox",
+          "id": "proof",
+          "text": "Korrekturfil",
+          "checked": false
+        },
+        {
+          "type": "view",
+          "layout": "border",
+          "spacing": 6,
+          "components": [
+            {
+              "type": "button",
+              "text": "Lägg i kö",
+              "events": [
+                {
+                  "triggers": "actioned",
+                  "action": {
+                    "type": "script",
+                    "src": "./scripts/ui",
+                    "args": [
+                      "add",
+                      "{var:review_id}",
+                      "{value:engine.selected.value}",
+                      "{value:proof.checked}"
+                    ]
+                  }
+                }
+              ],
+              "constraints": {
+                "region": "left",
+                "position": "centre"
+              }
+            },
+            {
+              "type": "button",
+              "text": "",
+              "events": [
+                {
+                  "triggers": "actioned",
+                  "action": {
+                    "type": "script",
+                    "src": "./scripts/ui",
+                    "args": [
+                      "skip",
+                      "{var:review_id}"
+                    ]
+                  }
+                }
+              ],
+              "constraints": {
+                "region": "right",
+                "position": "centre",
+                "size": {
+                  "width": 30,
+                  "height": 28
+                }
+              },
+              "bordered": true,
+              "image": {
+                "type": "symbol",
+                "src": "trash"
+              },
+              "tooltip": "Hoppa över detta verk",
+              "accessibility": {
+                "label": "Hoppa över detta verk"
+              }
+            }
+          ],
+          "constraints": {
+            "size": {
+              "height": 32
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "padding": 12,
+  "background": "controlBackgroundColor",
+  "cornerradius": 8
+}

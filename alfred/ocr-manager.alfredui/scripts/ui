@@ -1,0 +1,8 @@
+#!/bin/zsh
+set -e
+script_dir=${0:A:h}
+if ! python=$("$script_dir/../../python-path"); then
+  print '{"update":{"ids":{"status":{"text":"lbocr Python environment not found. Install lbocr first."}}}}'
+  exit 0
+fi
+exec "$python" "$script_dir/ui.py" "$@"

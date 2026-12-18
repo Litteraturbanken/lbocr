@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>bundleid</key>
+	<string>se.lb.lbocr</string>
+	<key>connections</key>
+	<dict>
+		<key>8605813E-B5D3-44BE-A376-09E7AD21D945</key>
+		<array>
+			<dict>
+				<key>destinationuid</key>
+				<string>9342615B-F031-4898-89E7-5C932A0947F1</string>
+				<key>modifiers</key>
+				<integer>0</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>vitoclose</key>
+				<false/>
+			</dict>
+		</array>
+	</dict>
+	<key>createdby</key>
+	<string>Litteraturbanken</string>
+	<key>description</key>
+	<string>Re-OCR scanned PDFs with Kraken or Swe19centOCR</string>
+	<key>disabled</key>
+	<false/>
+	<key>name</key>
+	<string>lbocr</string>
+	<key>objects</key>
+	<array>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>concurrently</key>
+				<false/>
+				<key>escaping</key>
+				<integer>102</integer>
+				<key>script</key>
+				<string>./receive "$@"</string>
+				<key>scriptargtype</key>
+				<integer>1</integer>
+				<key>scriptfile</key>
+				<string></string>
+				<key>type</key>
+				<integer>11</integer>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.action.script</string>
+			<key>uid</key>
+			<string>9342615B-F031-4898-89E7-5C932A0947F1</string>
+			<key>version</key>
+			<integer>2</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>acceptsmulti</key>
+				<integer>1</integer>
+				<key>filetypes</key>
+				<array>
+					<string>com.adobe.pdf</string>
+				</array>
+				<key>name</key>
+				<string>OCR work</string>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.trigger.action</string>
+			<key>uid</key>
+			<string>8605813E-B5D3-44BE-A376-09E7AD21D945</string>
+			<key>version</key>
+			<integer>1</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>launchmode</key>
+				<integer>1</integer>
+				<key>path</key>
+				<string>ocr-manager.alfredui</string>
+				<key>stackview</key>
+				<false/>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.userinterface.alfredui</string>
+			<key>uid</key>
+			<string>D3A17FCF-59BA-4CF8-BF3E-43B6A9892477</string>
+			<key>version</key>
+			<integer>1</integer>
+		</dict>
+	</array>
+	<key>readme</key>
+	<string>## Setup
+Install the [lbocr CLI](https://github.com/Litteraturbanken/lbocr) before using the workflow.
+
+## Usage
+Re-OCR scanned PDFs via the **OCR work** Universal Action.
+
+Review the preview and choose **Fraktur** for blackletter or **Antikva** for roman type. Optionally select **Korrekturfil** to create a proof PDF, then add the work to the queue.
+
+Use **Lägg till PDF** to add more files while the window is open. Jobs run one at a time and continue if you close the window. Pause the queue to stop after the current page; resume it when you are ready.
+
+The searchable PDF and optional proof PDF are saved next to the original. Existing results are kept and new files receive a numbered suffix.
+
+Finished jobs remain in **Kö** for two hours and are also available in **Historik**. Job records and logs are removed after one month; result files are kept.</string>
+	<key>uidata</key>
+	<dict>
+		<key>8605813E-B5D3-44BE-A376-09E7AD21D945</key>
+		<dict>
+			<key>xpos</key>
+			<real>65</real>
+			<key>ypos</key>
+			<real>105</real>
+		</dict>
+		<key>9342615B-F031-4898-89E7-5C932A0947F1</key>
+		<dict>
+			<key>xpos</key>
+			<real>255</real>
+			<key>ypos</key>
+			<real>105</real>
+		</dict>
+		<key>D3A17FCF-59BA-4CF8-BF3E-43B6A9892477</key>
+		<dict>
+			<key>xpos</key>
+			<real>255</real>
+			<key>ypos</key>
+			<real>290</real>
+		</dict>
+	</dict>
+	<key>userconfigurationconfig</key>
+	<array/>
+	<key>version</key>
+	<string>0.1.0</string>
+	<key>webaddress</key>
+	<string>https://github.com/Litteraturbanken/lbocr</string>
+</dict>
+</plist>
