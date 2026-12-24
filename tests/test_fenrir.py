@@ -41,6 +41,7 @@ class Home(unittest.TestCase):
 class ResumeTests(Home):
     def engines(self, *results):
         e = MagicMock(version="fenrir-1 test")
+        e.lines.return_value = [line()]
         e.read.side_effect = results
         return e
 
@@ -49,13 +50,13 @@ class ResumeTests(Home):
         return pipeline.process(self.book, pipeline.Options(engine="fenrir", txt=True, **opts), engines, self.log.append)
 
     def test_rerun_continues_after_a_failure_and_then_forgets(self):
-        first = self.engines(([line()], "Ett"), ([line()], "Två"), VLMError("stopped"))
+        first = self.engines("Ett", "Två", VLMError("stopped"))
         with self.assertRaises(VLMError):
             self.run_book(first)
         self.assertEqual(list(self.dir.glob("*.ocr-*")), [])
-        second = self.engines(([line()], "Tre"))
+        second = self.engines("Tre")
         out = self.run_book(second)
-        self.assertEqual(second.read.call_count, 1)
+        self.assertEqual((second.lines.call_count, second.read.call_count), (1, 1))
         self.assertEqual(out["txt"].read_text().split("\n\f\n"), ["Ett", "Två", "Tre\n"])
         self.assertEqual(out["txt"].name, "book.ocr-fenrir-1.txt")
         self.assertEqual(sum("already read" in m for m in self.log), 2)
@@ -63,7 +64,7 @@ class ResumeTests(Home):
 
     def test_saved_pages_belong_to_their_page_number_file_and_engine(self):
         with self.assertRaises(VLMError):
-            self.run_book(self.engines(([line()], "Tvåan"), VLMError("stopped")), pages=[1, 2])
+            self.run_book(self.engines("Tvåan", VLMError("stopped")), pages=[1, 2])
         saved = Pages(self.book, "fenrir-1 test")
         self.assertIsNone(saved.load(0))
         lines, words = saved.load(1)
@@ -83,13 +84,45 @@ class ResumeTests(Home):
 class FallbackTests(unittest.TestCase):
     def test_kraken_text_replaces_a_failed_page(self):
         e = pipeline.Engines.__new__(pipeline.Engines)
-        e.kraken, e.reader = MagicMock(), MagicMock(note="")
-        e.kraken.lines.return_value = [line()]
+        e.make, e.reader = MagicMock(), MagicMock(note="")
         e.reader.transcribe.side_effect = [PageFailed("no end"), "Hej"]
         log = []
-        self.assertEqual(e.read(None, log.append), ([line()], None))
+        self.assertIsNone(e.read(None, log.append))
         self.assertIn("Kraken", log[0])
-        self.assertEqual(e.read(None, log.append), ([line()], "Hej"))
+        self.assertEqual(e.read(None, log.append), "Hej")
+
+    def test_kraken_and_the_reader_are_never_in_memory_together(self):
+        running, order = [], []
+
+        class Reader:
+            def __enter__(self):
+                running.append(self)
+
+            def __exit__(self, *exc):
+                running.remove(self)
+
+            def transcribe(self, im):
+                order.append("read")
+                return "Hej"
+
+        def lines(im):
+            self.assertEqual(running, [])
+            order.append("lines")
+            return [line()]
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(config, "HOME", Path(tmp) / "home"):
+            book = Path(tmp) / "book.pdf"
+            with pymupdf.open() as doc:
+                for _ in range(3):
+                    doc.new_page(width=300, height=400)
+                doc.save(book)
+            e = pipeline.Engines.__new__(pipeline.Engines)
+            e.make, e.reader, e.version, e.kraken = Reader, None, "test", MagicMock()
+            e.kraken.lines.side_effect = lines
+            with e, patch.object(pipeline, "BATCH", 2):
+                pipeline.process(book, pipeline.Options(engine="fenrir"), e, lambda _: None)
+        self.assertEqual(running, [])
+        self.assertEqual(order, ["lines", "lines", "read", "read", "lines", "read"])
 
     def test_cut_off_swe19_answer_is_a_failed_page(self):
         from lbocr import vlm
@@ -192,6 +225,7 @@ class SetupTests(Home):
         with (patch.object(pipeline.config, "kraken_model", return_value=self.book),
               patch.object(pipeline, "Kraken"), patch("lbocr.fenrir.client.Fenrir") as reader):
             engines = pipeline.Engines(pipeline.Options(engine="fenrir", fast=True), log=lambda _: None)
+            engines.read(None, lambda _: None)
         self.assertIn(config.FENRIR_FILES["adapter.safetensors"], engines.version)
         self.assertTrue(reader.called)
 

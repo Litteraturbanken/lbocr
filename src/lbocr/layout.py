@@ -119,7 +119,8 @@ class Kraken:
         self.seg_model = SegmentationTaskModel.load_model()
         self.rec_model = RecognitionTaskModel.load_model(str(model_path))
         self.seg_cfg = SegmentationInferenceConfig()
-        self.rec_cfg = RecognitionInferenceConfig()
+        # Kraken's worker processes each load PyTorch once more (0.6 GB in all) and make it no faster.
+        self.rec_cfg = RecognitionInferenceConfig(num_line_workers=0)
 
     def lines(self, im) -> list[Line]:
         try:

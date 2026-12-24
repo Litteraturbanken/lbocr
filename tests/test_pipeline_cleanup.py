@@ -44,13 +44,15 @@ class PipelineCleanupTests(unittest.TestCase):
             self.assertEqual(source.read_bytes(), b"original")
             self.assertFalse((Path(tmp) / "book.ocr-fraktur.pdf").exists())
 
-    def test_server_is_stopped_when_kraken_fails(self):
+    def test_reader_is_stopped_when_the_job_fails(self):
         server = MagicMock()
+        server.transcribe.side_effect = RuntimeError("failure")
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "model"
             path.touch()
             cfg = {"swe19": {"8b": "q"}, "llama_server": str(path)}
-            with patch.object(pipeline.config, "load", return_value=cfg), patch.object(pipeline.config, "kraken_model", return_value=path), patch.object(pipeline.config, "swe19_files", return_value=(path, path)), patch("lbocr.vlm.Swe19", return_value=server), patch.object(pipeline, "Kraken", side_effect=RuntimeError("failure")):
+            with patch.object(pipeline.config, "load", return_value=cfg), patch.object(pipeline.config, "kraken_model", return_value=path), patch.object(pipeline.config, "swe19_files", return_value=(path, path)), patch("lbocr.vlm.Swe19", return_value=server), patch.object(pipeline, "Kraken"):
                 with self.assertRaises(RuntimeError):
-                    pipeline.Engines(pipeline.Options(engine="swe19"), log=lambda _: None)
+                    with pipeline.Engines(pipeline.Options(engine="swe19"), log=lambda _: None) as engines:
+                        engines.read(None, lambda _: None)
             server.__exit__.assert_called_once()

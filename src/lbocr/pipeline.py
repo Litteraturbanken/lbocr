@@ -7,6 +7,7 @@ import os
 import tempfile
 import time
 from dataclasses import dataclass
+from itertools import islice
 from pathlib import Path
 from typing import Callable
 
@@ -16,6 +17,8 @@ from . import align, config, pdfio
 from .layout import Kraken, Line
 from .pages import Pages
 from .vlm import PageFailed
+
+BATCH = 20  # pages that Kraken prepares before the reader starts
 
 
 @dataclass
@@ -60,62 +63,64 @@ def output_paths(src: Path, opts: Options, suffix: str = "") -> dict[str, Path]:
 
 
 class Engines(contextlib.AbstractContextManager):
-    """Loads Kraken (always: it also provides the line positions) and the process that reads for swe19 or fenrir."""
+    """Kraken (always: it also provides the line positions) and the process that reads for swe19 or fenrir.
+
+    Kraken needs about 4 GB while it works and the reader 7 GB or more even when idle, so they take turns:
+    `lines` stops the reader, `read` starts it again.
+    """
 
     def __init__(self, opts: Options, log: Callable[[str], None] = print):
         cfg = config.load()
         km = config.kraken_model()
         if not km.exists():
             raise SystemExit("The Kraken model is not installed. Run: lbocr setup")
-        self.reader = None
+        self.reader = self.make = None
         # What the saved pages of an unfinished job depend on.
         self.version = f"{tag(opts)} {config.KRAKEN_REVISION}"
-        try:
-            if opts.engine == "swe19":
-                quant = cfg.get("swe19", {}).get("8b")
-                server = cfg.get("llama_server")
-                if not quant or not server or not Path(server).exists():
-                    raise SystemExit("Swe19centOCR-8B is not installed. Run: lbocr setup --engines swe19")
-                model, mmproj = config.swe19_files("8b", quant)
-                from .vlm import Swe19
-                log(f"Starting Swe19centOCR-8B ({quant}) …")
-                self.version += f" {config.SWE19['8b']['revision']} {quant}"
-                self.reader = Swe19(Path(server), model, mmproj, gpu=opts.gpu)
-                self.reader.__enter__()
-            elif opts.engine == "fenrir":
-                fenrir = cfg.get("fenrir", {})
-                files = [Path(fenrir.get(k, "")) for k in ("python", "base", "adapter")]
-                if fenrir.get("revision") != config.FENRIR_REVISION or not all(p.exists() for p in files):
-                    raise SystemExit("Fenrir is not installed. Run: lbocr setup --engines fenrir")
-                from .fenrir.client import Fenrir
-                log("Starting Fenrir …")
-                self.version += f" {config.FENRIR_FILES['adapter.safetensors']}"
-                self.reader = Fenrir(*files, fast=opts.fast)
-                self.reader.__enter__()
-            log("Loading Kraken …")
-            self.kraken = Kraken(km)
-        except BaseException:
-            if self.reader:
-                self.reader.__exit__(None, None, None)
-            raise
+        if opts.engine == "swe19":
+            quant = cfg.get("swe19", {}).get("8b")
+            server = cfg.get("llama_server")
+            if not quant or not server or not Path(server).exists():
+                raise SystemExit("Swe19centOCR-8B is not installed. Run: lbocr setup --engines swe19")
+            model, mmproj = config.swe19_files("8b", quant)
+            from .vlm import Swe19
+            self.version += f" {config.SWE19['8b']['revision']} {quant}"
+            self.make = lambda: Swe19(Path(server), model, mmproj, gpu=opts.gpu)
+        elif opts.engine == "fenrir":
+            fenrir = cfg.get("fenrir", {})
+            files = [Path(fenrir.get(k, "")) for k in ("python", "base", "adapter")]
+            if fenrir.get("revision") != config.FENRIR_REVISION or not all(p.exists() for p in files):
+                raise SystemExit("Fenrir is not installed. Run: lbocr setup --engines fenrir")
+            from .fenrir.client import Fenrir
+            self.version += f" {config.FENRIR_FILES['adapter.safetensors']}"
+            self.make = lambda: Fenrir(*files, fast=opts.fast)
+        log("Loading Kraken …")
+        self.kraken = Kraken(km)
 
     def __exit__(self, *exc):
-        if self.reader:
-            self.reader.__exit__(*exc)
+        reader, self.reader = self.reader, None
+        if reader:
+            reader.__exit__(*exc)
 
-    def read(self, im, log: Callable[[str], None]) -> tuple[list[Line], str | None]:
-        """Kraken's lines, and the reader's text unless Kraken's own is to be used."""
-        lines = self.kraken.lines(im)
+    def lines(self, im) -> list[Line]:
+        self.__exit__(None, None, None)
+        return self.kraken.lines(im)
+
+    def read(self, im, log: Callable[[str], None]) -> str | None:
+        """The reader's text, or None if Kraken's own is to be used."""
+        if not self.make:
+            return None
         if not self.reader:
-            return lines, None
+            self.reader = self.make()
+            self.reader.__enter__()
         try:
             text = self.reader.transcribe(im)
         except PageFailed as e:
             log(f"  ! {e}; using Kraken's text for this page")
-            return lines, None
+            return None
         if note := getattr(self.reader, "note", ""):
             log(f"  ! {note}")
-        return lines, text
+        return text
 
 
 def process(src: Path, opts: Options, engines: Engines, log: Callable[[str], None] = print,
@@ -131,18 +136,31 @@ def process(src: Path, opts: Options, engines: Engines, log: Callable[[str], Non
     proof = pymupdf.open() if opts.proof else None
     texts = []
     saved = Pages(src, str(engines.version))
+    found: dict[int, list[Line]] = {}  # Kraken's lines of the pages to be read next
+
+    def image(pno: int):
+        pdfio.prepare(doc[pno])
+        return pdfio.render(doc[pno], pdfio.page_dpi(doc[pno]))
+
+    def find_lines(first: int) -> None:
+        unread = (p for p in pages[first:] if saved.load(numbers[p]) is None)
+        todo = list(islice(unread, BATCH if engines.make else 1))
+        if len(todo) > 1:
+            log(f"  finding the lines of {len(todo)} pages …")
+        for p in todo:
+            found[p] = engines.lines(image(p))
+
     t_start = time.time()
     for n, pno in enumerate(pages, 1):
-        t0 = time.time()
-        page = doc[pno]
-        pdfio.prepare(page)
-        dpi = pdfio.page_dpi(page)
-        im = pdfio.render(page, dpi)
-        page_result = saved.load(numbers[n - 1])
+        page_result = saved.load(numbers[pno])
         reused = page_result is not None
+        if not reused and pno not in found:
+            find_lines(n - 1)
+        t0 = time.time()
+        page, im = doc[pno], image(pno)
         if not reused:
-            page_result = engines.read(im, log)
-            saved.save(numbers[n - 1], *page_result)
+            page_result = found.pop(pno), engines.read(im, log)
+            saved.save(numbers[pno], *page_result)
         lines, text = page_result
         if text is not None:
             if opts.long_s == "keep":
