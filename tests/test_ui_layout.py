@@ -22,6 +22,21 @@ class UILayoutTests(unittest.TestCase):
         self.assertFalse(any(c.get('constraints', {}).get('region') == 'bottom' for c in children))
         self.assertTrue(all(b['bordered'] for b in children[0]['components'][1]['components']))
 
+    def test_every_engine_can_be_chosen(self):
+        from lbocr import config
+
+        def pickers(node):
+            if isinstance(node, dict):
+                if node.get('id') == 'engine':
+                    yield node
+                node = list(node.values())
+            if isinstance(node, list):
+                for child in node:
+                    yield from pickers(child)
+
+        picker, = pickers(json.loads((UI / 'review.json').read_text()))
+        self.assertEqual({item['value'] for item in picker['items']}, set(config.ENGINES))
+
     def test_progress_changes_from_blue_to_green(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -15,6 +15,8 @@ import time
 import uuid
 from pathlib import Path
 
+from . import config
+
 
 class QueueConnection(sqlite3.Connection):
     """Close connections after each transaction, including on errors."""
@@ -46,7 +48,7 @@ def connect(root: Path) -> sqlite3.Connection:
 
 
 def enqueue(root: Path, cache: Path, files: list[Path], engine: str, proof: bool) -> list[str]:
-    if engine not in {"fraktur", "swe19"}:
+    if engine not in config.ENGINES:
         raise ValueError("Invalid OCR engine")
     files = [p.expanduser().resolve() for p in files]
     if not files or any(not p.is_file() or p.suffix.lower() != ".pdf" for p in files):
@@ -83,7 +85,7 @@ def skip_incoming(root: Path, ident: str) -> bool:
 
 
 def accept_incoming(root: Path, cache: Path, ident: str, engine: str, proof: bool) -> str:
-    if engine not in {"fraktur", "swe19"}:
+    if engine not in config.ENGINES:
         raise ValueError("Invalid OCR engine")
     root.mkdir(parents=True, exist_ok=True)
     cache.mkdir(parents=True, exist_ok=True)

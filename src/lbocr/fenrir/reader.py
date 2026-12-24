@@ -1,0 +1,92 @@
+"""Read one page: three views of it combined, or a single view with `fast`."""
+
+from __future__ import annotations
+
+from PIL import Image
+from rapidfuzz.distance import Levenshtein
+
+from . import geometry, language, marks
+from .model import RULE, TITLE
+from .text import heading, inline, join, merge, short_heading, spacing
+
+LANCZOS = Image.Resampling.LANCZOS
+
+
+class PageFailed(ValueError):
+    """The model did not produce a usable transcription of the page."""
+
+
+def _whole(model, im, size, rule=""):
+    """The full page in one go, or in two halves when that does not end normally."""
+    text, ok = model.read(im, size, rule=rule)
+    if ok:
+        return text, True
+    parts = [model.read(crop, size, rule=rule) for crop in geometry.divide(im)]
+    return "\n".join(t for t, _ in parts), all(ok for _, ok in parts)
+
+
+def _bands(model, im, size):
+    """Two overlapping, enlarged bands, or the full page when they cannot be joined."""
+    parts = []
+    for crop in geometry.halves(im):
+        scale = min(1.6, size / max(crop.size))
+        if scale > 1:
+            crop = crop.resize((round(crop.width * scale), round(crop.height * scale)), LANCZOS)
+        parts.append(model.read(crop, size))
+    if all(ok for _, ok in parts):
+        joined = join(*(t for t, _ in parts))
+        if joined:
+            return joined, True
+    return _whole(model, im, size)
+
+
+def _close(model, paper, whole):
+    """Four magnified strips, or enhanced bands when a strip fails or the text differs too much."""
+    texts = []
+    for tile in geometry.quarters(paper):
+        text, ok = model.read(tile, 2048, 640)
+        texts.append(text)
+        if not ok:
+            break
+    text = "\n".join(texts)
+    if not ok or Levenshtein.normalized_distance(whole, text) > 0.20:
+        text, _ = _bands(model, geometry.enhance(paper), 1600)
+    return text
+
+
+def views(model, im):
+    paper = geometry.isolate(im)
+    whole, _ = _whole(model, paper, 2048, RULE)
+    halves, ok = _bands(model, paper, 1600)
+    if not ok:
+        raise PageFailed("no reading of the page ended normally")
+    return [halves, whole, _close(model, paper, whole)]
+
+
+def settle(im, readings, losses):
+    """Combine the readings and check doubtful letters against the scan and the context."""
+    draft = merge(readings)
+    sites = language.probe(draft, readings, losses)
+    text = marks.check_type(im, marks.check_marks(im, draft, sites))
+    text = language.prose(language.pairs(text, draft, sites), losses)
+    return inline(spacing(text, readings))
+
+
+def read_page(model, im, fast: bool = False) -> tuple[str, str]:
+    """The text, and a remark when something was skipped."""
+    im = im.convert("RGB")
+    if fast:
+        text, ok = _whole(model, geometry.isolate(im), 2048, RULE)
+        if not ok:
+            raise PageFailed("the reading did not end normally")
+        return text, ""
+    readings = views(model, im)
+    try:
+        text = settle(im, readings, model.losses)
+    except ValueError as e:
+        return merge(readings), f"letter checks skipped: {e}"
+    if short_heading(text):
+        paper = geometry.isolate(im)
+        top, ok = model.read(paper.crop((0, 0, paper.width, round(0.19 * paper.height))), 1600, 256, TITLE)
+        text = heading(text, top if ok else "")
+    return text, ""

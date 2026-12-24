@@ -143,11 +143,71 @@ def install_llama(build: str) -> Path:
     return dest / relative
 
 
-def run(engines: list[str], quant: str | None, llama_build: str) -> None:
+def _python_env(dest: Path) -> Path:
+    """The separate environment for Fenrir."""
+    python = dest / "bin" / "python"
+    marker = dest / ".lbocr-complete"
+    wanted = "\n".join(config.FENRIR_PACKAGES) + "\n"
+    if marker.is_file() and python.exists() and marker.read_text() == wanted:
+        print("  ✓ Python environment for Fenrir")
+        return python
+    uv = shutil.which("uv") or shutil.which("uv", path="/opt/homebrew/bin:" + str(Path("~/.local/bin").expanduser()))
+    if not uv:
+        raise SystemExit("uv is needed to install Fenrir: brew install uv")
+    print("  ↓ Python packages for Fenrir")
+    subprocess.run([uv, "venv", "--quiet", "--clear", "--python", "3.12", str(dest)], check=True)
+    subprocess.run([uv, "pip", "install", "--quiet", "--python", str(python), *config.FENRIR_PACKAGES], check=True)
+    marker.write_text(wanted)
+    return python
+
+
+def _fenrir_ok(folder: Path) -> bool:
+    return all((folder / name).is_file() and _hash(folder / name, "sha256") == digest
+               for name, digest in config.FENRIR_FILES.items())
+
+
+def _fenrir_model(source: Path | None, target: Path) -> None:
+    """The adapter and its base model (6 GB), from Hugging Face or from a folder with the same files."""
+    if target.exists():
+        if not _fenrir_ok(target):
+            raise SystemExit(f"Existing model failed verification: {target}. Move it aside and retry.")
+        print("  ✓ Fenrir model (verified)")
+        return
+    if source is not None and not _fenrir_ok(source):
+        raise SystemExit(f"{source} does not hold the model files this version of lbocr was tested with")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    _space(target.parent, 6 * GB, "the Fenrir model")
+    with tempfile.TemporaryDirectory(prefix=".lbocr-fenrir-", dir=target.parent) as tmp:
+        staged = Path(tmp) / "model"
+        if source is not None:
+            for name in config.FENRIR_FILES:
+                (staged / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source / name, staged / name)
+        else:
+            from huggingface_hub import snapshot_download
+
+            print(f"  ↓ huggingface.co/{config.FENRIR_REPO} at {config.FENRIR_REVISION}")
+            snapshot_download(config.FENRIR_REPO, revision=config.FENRIR_REVISION, local_dir=staged,
+                              allow_patterns=list(config.FENRIR_FILES))
+        if not _fenrir_ok(staged):
+            raise SystemExit("The Fenrir model failed verification")
+        os.rename(staged, target)
+    print("  ✓ Fenrir model (verified)")
+
+
+def install_fenrir(source: Path | None) -> dict:
+    home = config.fenrir_home()
+    _fenrir_model(source, home)
+    python = _python_env(config.HOME / "fenrir-python")
+    return {"version": config.FENRIR_VERSION, "python": str(python), "base": str(home / "base"),
+            "adapter": str(home / "adapter.safetensors")}
+
+
+def run(engines: list[str], quant: str | None, llama_build: str, fenrir_dir: Path | None = None) -> None:
     if sys.platform != "darwin" or platform.machine() != "arm64":
         raise SystemExit("lbocr setup requires a Mac with Apple Silicon")
-    if not engines or any(engine not in {"fraktur", "swe19"} for engine in engines):
-        raise SystemExit("Invalid engines; choose fraktur, swe19, or fraktur,swe19")
+    if not engines or any(engine not in {"fraktur", "swe19", "fenrir"} for engine in engines):
+        raise SystemExit("Invalid engines; choose one or more of fraktur,swe19,fenrir")
     cfg = config.load()
     quant = quant or config.default_quant()
     config.HOME.mkdir(parents=True, exist_ok=True)
@@ -161,6 +221,9 @@ def run(engines: list[str], quant: str | None, llama_build: str) -> None:
         _hf(config.SWE19["8b"]["repo"], model.name, model.parent, config.SWE19["8b"]["revision"])
         _hf(config.SWE19["8b"]["repo"], mmproj.name, mmproj.parent, config.SWE19["8b"]["revision"])
         cfg.setdefault("swe19", {})["8b"] = quant
+    if "fenrir" in engines:
+        print(f"Fenrir {config.FENRIR_VERSION}:")
+        cfg["fenrir"] = install_fenrir(fenrir_dir)
     config.save(cfg)
     print("\nSetup complete. Try:  lbocr run --proof --pages 1-2 some.pdf")
 
@@ -183,4 +246,8 @@ def doctor() -> int:
     if quant:
         model, mmproj = config.swe19_files("8b", quant)
         line(model.exists() and mmproj.exists(), f"Swe19centOCR-8B {quant}", str(model.parent))
+    fenrir = cfg.get("fenrir")
+    if fenrir:
+        found = all(Path(fenrir[k]).exists() for k in ("python", "base", "adapter"))
+        line(found and fenrir["version"] == config.FENRIR_VERSION, f"Fenrir {fenrir['version']}", str(Path(fenrir["base"]).parent))
     return 0 if ok else 1

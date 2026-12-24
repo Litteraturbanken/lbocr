@@ -23,7 +23,7 @@
 	<key>createdby</key>
 	<string>Litteraturbanken</string>
 	<key>description</key>
-	<string>Re-OCR scanned PDFs with Kraken or Swe19centOCR</string>
+	<string>Re-OCR scanned PDFs with Fenrir, Kraken or Swe19centOCR</string>
 	<key>disabled</key>
 	<false/>
 	<key>name</key>
@@ -97,7 +97,7 @@ Install the [lbocr CLI](https://github.com/Litteraturbanken/lbocr) before using 
 ## Usage
 Re-OCR scanned PDFs via the **OCR work** Universal Action.
 
-Review the preview and choose **Fraktur** for blackletter or **Antikva** for roman type. Optionally select **Korrekturfil** to create a proof PDF, then add the work to the queue.
+Review the preview and choose an engine: **Fenrir** is the most accurate for all print but takes about a minute per page, **Fraktur (Kraken)** is fast and for blackletter only, and **Antikva (Swe19)** is for roman type and needs `lbocr setup --engines swe19`. Optionally select **Korrekturfil** to create a proof PDF, then add the work to the queue.
 
 Use **Lägg till PDF** to add more files while the window is open. Jobs run one at a time and continue if you close the window. Pause the queue to stop after the current page; resume it when you are ready.
 

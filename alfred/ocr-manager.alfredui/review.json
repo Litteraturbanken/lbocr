@@ -296,7 +296,7 @@
       "components": [
         {
           "type": "label",
-          "text": "Tryckstil",
+          "text": "OCR-motor",
           "font": {
             "size": "small",
             "weight": "medium"
@@ -309,15 +309,19 @@
           "selected": "fraktur",
           "items": [
             {
-              "text": "Fraktur",
+              "text": "Fenrir",
+              "value": "fenrir"
+            },
+            {
+              "text": "Fraktur (Kraken)",
               "value": "fraktur"
             },
             {
-              "text": "Antikva",
+              "text": "Antikva (Swe19)",
               "value": "swe19"
             }
           ],
-          "tooltip": "Välj tryckstil"
+          "tooltip": "Fenrir läser båda tryckstilarna bäst men långsammast"
         },
         {
           "type": "checkbox",

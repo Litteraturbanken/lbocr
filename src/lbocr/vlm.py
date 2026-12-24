@@ -10,6 +10,7 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+from itertools import groupby
 from pathlib import Path
 
 from . import config
@@ -17,6 +18,15 @@ from . import config
 
 class VLMError(RuntimeError):
     pass
+
+
+class PageFailed(Exception):
+    """The model ran, but did not produce a usable transcription of this page."""
+
+
+def runaway(text: str, limit: int = 22) -> bool:
+    """One word repeated over and over."""
+    return any(sum(1 for _ in g) >= limit for _, g in groupby(text.split()))
 
 
 def _free_port() -> int:
@@ -94,4 +104,8 @@ class Swe19:
                 out = json.load(r)
         except urllib.error.HTTPError as e:
             raise VLMError(f"llama-server: {e.code} {e.read()[:500]!r}") from e
-        return out["choices"][0]["message"]["content"] or ""
+        choice = out["choices"][0]
+        text = choice["message"]["content"] or ""
+        if choice.get("finish_reason") == "length" or runaway(text):
+            raise PageFailed("the transcription did not end normally")
+        return text

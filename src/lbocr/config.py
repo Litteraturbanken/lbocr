@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 
 HOME = Path(os.environ.get("LBOCR_HOME", "~/Library/Application Support/lbocr")).expanduser()
+ENGINES = ("fenrir", "fraktur", "swe19")
+
 CONFIG_FILE = HOME / "config.json"
 LOG_FILE = Path("~/Library/Logs/lbocr.log").expanduser()
 
@@ -23,6 +25,46 @@ SWE19_PROMPT = (
     "Transcribe the text exactly as it appears in the image. "
     "Do not write anything but the actual transcription!"
 )
+
+# Fenrir: Swe19centOCR-8B in 4 bits for MLX, with our own adapter. Setup accepts only these exact files.
+FENRIR_VERSION = "1"
+FENRIR_REPO = "litteraturbanken/fenrir-ocr"
+FENRIR_REVISION = "707e91f66f9a3df5cc95c42853c4dd19fbb4edac"
+FENRIR_FILES = {  # SHA-256
+    "adapter.safetensors":
+        "845de179f35b1d84473540627e67c3fea92fe222f3acb6a9a452b4e907db9ef3",
+    "base/added_tokens.json":
+        "c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680",
+    "base/chat_template.jinja":
+        "3636d0f0bd6bef02654cdffdc447b79cb2cef8ab02cc75267345946291a489e4",
+    "base/config.json":
+        "f7c93d2d069d4840a4a3a45247664600f69e437061767da6a0808542d57943a8",
+    "base/generation_config.json":
+        "4d9818c3d27895c0058828a5f68bc7a4de80c3ae1bcdac90936ce24178063f59",
+    "base/model-00001-of-00002.safetensors":
+        "d08a4524999aaa02a26fd14376228f41549095e02a2c7a090829835b762c5537",
+    "base/model-00002-of-00002.safetensors":
+        "8bc1c14f68350e3411dd3598ad9ecc179a56dab62ffb6758a48ccec7fa68190d",
+    "base/model.safetensors.index.json":
+        "de9cc6098a689947e8717e61e5930f9ee18af87862b06cb5946477363d95a515",
+    "base/preprocessor_config.json":
+        "93585062a80db5e8ca038efc7726a3e6411d9db948472d81d63c6303993be8c5",
+    "base/processor_config.json":
+        "b31626a4a5e6e465416e7c8736563ba16c487662f9db4bf378a931a404001f65",
+    "base/special_tokens_map.json":
+        "76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd",
+    "base/tokenizer.json":
+        "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+    "base/tokenizer_config.json":
+        "15d9c5ecb9cfd3c63e5be36629d00b7e21f32ce7c54037fc7fdb02033bca1d13",
+    "base/video_preprocessor_config.json":
+        "59c5c9eb52182eb14c06ffb10ca9effd29adce5f238a95de23ca14a38dbd2cb1",
+    "base/vocab.json":
+        "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+}
+# Its own environment: mlx-vlm and Kraken need different versions of safetensors.
+FENRIR_PACKAGES = ["mlx==0.33.0", "mlx-vlm==0.8.5", "transformers==5.27.1", "numpy==2.5.5",
+                 "opencv-python==5.1.0.95", "pillow==13.0.0", "rapidfuzz==3.14.7"]
 
 # llama.cpp build that has been tested with Swe19centOCR. `lbocr setup --llama-build latest` overrides.
 LLAMA_BUILD = "b13373"
@@ -47,6 +89,15 @@ def swe19_files(size: str, quant: str) -> tuple[Path, Path]:
     m = SWE19[size]
     d = HOME / "models" / m["stem"]
     return d / f"{m['stem']}.{quant}.gguf", d / f"{m['stem']}.mmproj-f16.gguf"
+
+
+def fenrir_home() -> Path:
+    return HOME / "models" / f"fenrir-{FENRIR_VERSION}"
+
+
+def default_engine() -> str:
+    """Fenrir reads best, so it is the default wherever setup has installed it."""
+    return "fenrir" if (load().get("fenrir") or {}).get("version") == FENRIR_VERSION else "fraktur"
 
 
 def total_ram_gb() -> float:

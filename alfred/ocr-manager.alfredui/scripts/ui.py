@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
-from lbocr import queue, preview, window
+from lbocr import config, queue, preview, window
 
 DATA = Path(os.environ.get("alfred_workflow_data") or Path.home() / "Library/Application Support/Alfred/Workflow Data/se.lb.lbocr")
 CACHE = Path(os.environ.get("alfred_workflow_cache") or Path.home() / "Library/Caches/com.runningwithcrayons.Alfred/Workflow Data/se.lb.lbocr")
@@ -66,7 +66,7 @@ def review_transition(current):
     if not first:
         return ({"status": {"text": ""}}, {"review_id": "", "file": "", "page": "0"}, None, ["review"] if current else None)
     variables = {"review_id": first["id"], "file": first["file"], "page": "0"}
-    updates = {"file_name": {"text": Path(first["file"]).name}, "proof": {"checked": False}, "engine": {"selected": "fraktur"}, "status": {"text": f"{len(waiting)} verk att granska" if len(waiting) > 1 else ""}}
+    updates = {"file_name": {"text": Path(first["file"]).name}, "proof": {"checked": False}, "engine": {"selected": config.default_engine()}, "status": {"text": f"{len(waiting)} verk att granska" if len(waiting) > 1 else ""}}
     try:
         pages, page = page_updates(first["file"])
         updates.update(pages)
