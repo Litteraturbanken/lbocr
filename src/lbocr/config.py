@@ -29,10 +29,10 @@ SWE19_PROMPT = (
 # Fenrir: Swe19centOCR-8B in 4 bits for MLX, with our own adapter. Setup accepts only these exact files.
 FENRIR_VERSION = "1"
 FENRIR_REPO = "litteraturbanken/fenrir-ocr"
-FENRIR_REVISION = "707e91f66f9a3df5cc95c42853c4dd19fbb4edac"
+FENRIR_REVISION = "13f35b4bbd292ffbe3dc37bd997555aee69c8b8f"
 FENRIR_FILES = {  # SHA-256
     "adapter.safetensors":
-        "845de179f35b1d84473540627e67c3fea92fe222f3acb6a9a452b4e907db9ef3",
+        "c018de201bdd226559a3d2dffc65df2fd21539522e654c2e8985832acc59be3d",
     "base/added_tokens.json":
         "c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680",
     "base/chat_template.jinja":
@@ -92,12 +92,12 @@ def swe19_files(size: str, quant: str) -> tuple[Path, Path]:
 
 
 def fenrir_home() -> Path:
-    return HOME / "models" / f"fenrir-{FENRIR_VERSION}"
+    return HOME / "models" / f"fenrir-{FENRIR_REVISION[:8]}"
 
 
 def default_engine() -> str:
     """Fenrir reads best, so it is the default wherever setup has installed it."""
-    return "fenrir" if (load().get("fenrir") or {}).get("version") == FENRIR_VERSION else "fraktur"
+    return "fenrir" if (load().get("fenrir") or {}).get("revision") == FENRIR_REVISION else "fraktur"
 
 
 def total_ram_gb() -> float:

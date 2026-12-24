@@ -7,7 +7,7 @@ from rapidfuzz.distance import Levenshtein
 
 from . import geometry, language, marks
 from .model import RULE, TITLE
-from .text import heading, inline, join, merge, short_heading, spacing
+from .text import heading, inline, join, merge, restore, round_s, short_heading, spacing
 
 LANCZOS = Image.Resampling.LANCZOS
 
@@ -65,11 +65,13 @@ def views(model, im):
 
 def settle(im, readings, losses):
     """Combine the readings and check doubtful letters against the scan and the context."""
-    draft = merge(readings)
-    sites = language.probe(draft, readings, losses)
+    printed = merge(readings)
+    # The checks know one s, and judge words best that way too. The ſ of the readings goes back in at the end.
+    draft = round_s(printed)
+    sites = language.probe(draft, [round_s(r) for r in readings], losses)
     text = marks.check_type(im, marks.check_marks(im, draft, sites))
     text = language.prose(language.pairs(text, draft, sites), losses)
-    return inline(spacing(text, readings))
+    return inline(spacing(restore(printed, text), readings))
 
 
 def read_page(model, im, fast: bool = False) -> tuple[str, str]:

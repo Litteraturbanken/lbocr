@@ -24,7 +24,7 @@ class Options:
     fast: bool = False               # fenrir: one reading per page
     proof: bool = False
     txt: bool = False
-    long_s: str = "keep"             # keep | normalize (ſ→s) | restore (s→ſ, for swe19 and fenrir)
+    long_s: str = "keep"             # keep (as printed) | normalize (ſ→s)
     pages: list[int] | None = None   # 0-based
     out_dir: Path | None = None
     gpu: bool = True
@@ -85,7 +85,7 @@ class Engines(contextlib.AbstractContextManager):
             elif opts.engine == "fenrir":
                 fenrir = cfg.get("fenrir", {})
                 files = [Path(fenrir.get(k, "")) for k in ("python", "base", "adapter")]
-                if fenrir.get("version") != config.FENRIR_VERSION or not all(p.exists() for p in files):
+                if fenrir.get("revision") != config.FENRIR_REVISION or not all(p.exists() for p in files):
                     raise SystemExit("Fenrir is not installed. Run: lbocr setup --engines fenrir")
                 from .fenrir.client import Fenrir
                 log("Starting Fenrir …")
@@ -145,8 +145,8 @@ def process(src: Path, opts: Options, engines: Engines, log: Callable[[str], Non
             saved.save(numbers[n - 1], *page_result)
         lines, text = page_result
         if text is not None:
-            if opts.long_s == "restore":
-                text = align.long_s(text)
+            if opts.long_s == "keep":
+                text = align.long_s(text, lines)
             words = align.align(text, lines) or align.fallback_lines(text, *im.size)
         else:
             words = [w for line in lines for w in line.words()]

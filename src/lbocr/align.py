@@ -36,11 +36,8 @@ def clean_vlm_text(text: str) -> str:
     return text
 
 
-def align(vlm_text: str, lines: list[Line]) -> list[Word]:
-    vlm_text = clean_vlm_text(vlm_text)
-    if not lines or not vlm_text.strip():
-        return []
-
+def _match(text: str, lines: list[Line]) -> list[tuple[int, int] | None]:
+    """For each character of the transcription, the Kraken character it corresponds to: (line, index)."""
     # Line breaks are kept as their own symbol on both sides, so the alignment lines them up.
     kkey, kmeta = [], []
     for li, line in enumerate(lines):
@@ -49,13 +46,21 @@ def align(vlm_text: str, lines: list[Line]) -> list[Word]:
             kmeta.append((li, ci))
         kkey.append("\n")
         kmeta.append(None)
-    vkey = ["\n" if ch == "\n" else _key(ch) for ch in vlm_text]
+    vkey = ["\n" if ch == "\n" else _key(ch) for ch in text]
 
-    vmap: list[tuple[int, int] | None] = [None] * len(vlm_text)
+    vmap: list[tuple[int, int] | None] = [None] * len(text)
     for op in Levenshtein.opcodes(kkey, vkey):
         if op.tag in ("equal", "replace"):
             for d in range(min(op.src_end - op.src_start, op.dest_end - op.dest_start)):
                 vmap[op.dest_start + d] = kmeta[op.src_start + d]
+    return vmap
+
+
+def align(vlm_text: str, lines: list[Line]) -> list[Word]:
+    vlm_text = clean_vlm_text(vlm_text)
+    if not lines or not vlm_text.strip():
+        return []
+    vmap = _match(vlm_text, lines)
 
     # Typical character width on the page (a single line's estimate is unreliable when Kraken
     # misread it, e.g. next to a decorated initial).
@@ -127,6 +132,19 @@ def fallback_lines(text: str, width: float, height: float) -> list[Word]:
     return out
 
 
-def long_s(text: str) -> str:
-    """Restore long s: every s that is not the last letter of a word becomes ſ."""
-    return re.sub(r"\w+", lambda m: re.sub(r"s(?=\w)", "ſ", m.group()), text)
+def long_s(text: str, lines: list[Line]) -> str:
+    """Write ſ where the page has it. Swe19 and Fenrir write s for both letters, but Kraken tells them apart.
+
+    Where Kraken did not see the letter, a page that uses ſ gets it everywhere except at the end of a word.
+    """
+    text = clean_vlm_text(text)
+    chars = list(text)
+    seen = {i: lines[m[0]].text[m[1]] for i, m in enumerate(_match(text, lines)) if m and text[i] == "s"}
+    inside = {i for i, ch in enumerate(text) if ch == "s" and text[i + 1 : i + 2].isalpha()}
+    known = [seen[i] for i in inside if seen.get(i) in ("s", "ſ")]
+    used = known.count("ſ") * 2 > len(known)
+    for i, ch in enumerate(text):
+        # On such a page an f inside a word is a misread ſ.
+        if ch == "s" and (seen.get(i) == "ſ" or used and i in inside and seen.get(i) != "s"):
+            chars[i] = "ſ"
+    return "".join(chars)

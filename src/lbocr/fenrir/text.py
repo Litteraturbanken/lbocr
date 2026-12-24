@@ -34,7 +34,7 @@ def tidy(text: str) -> str:
 
 
 def clean(text: str) -> str:
-    text = unicodedata.normalize("NFC", text).replace("ſ", "s").replace("⸗", "-").replace("=", "-")
+    text = unicodedata.normalize("NFC", text).replace("⸗", "-").replace("=", "-")
     for letter, umlaut in zip("aouAOU", "äöüÄÖÜ"):
         text = text.replace(letter + "\u0364", umlaut)
     return "\n".join(" ".join(line.split()) for line in text.splitlines() if line.strip())
@@ -56,6 +56,21 @@ def merge(views: list[str]) -> str:
     pivot, left, right = (clean(tidy(t)) for t in views)
     x, y, original = project(pivot, left), project(pivot, right), project(pivot, pivot)
     return tidy("".join(a if a == b else c for a, b, c in zip(x, y, original)))
+
+
+def round_s(text: str) -> str:
+    return text.replace("ſ", "s")
+
+
+def restore(draft: str, text: str) -> str:
+    """Put the draft's ſ back into `text`, which was worked out from the draft with every ſ written s."""
+    inside = re.findall(rf"[sſ](?={LETTER})", draft)
+    # A page that uses ſ has it everywhere except at the end of a word.
+    guess = re.sub(rf"s(?={LETTER})", "ſ", text) if inside.count("ſ") * 2 > len(inside) else text
+    out = []
+    for op, i, j, a, z in Levenshtein.opcodes(round_s(draft), text):
+        out.append(draft[i:j] if op == "equal" else guess[a:z])
+    return "".join(out)
 
 
 def join(first: str, second: str) -> str | None:
@@ -122,7 +137,7 @@ def heading(text: str, top: str) -> str:
     first, line, rest = text.partition("\n")
 
     def key(s):
-        return re.sub(r"\s+", "", s).lower()
+        return round_s(re.sub(r"\s+", "", s).lower())
 
     target = first.upper()
     if len(target) != len(first) or key(first) != key(target):

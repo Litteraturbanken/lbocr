@@ -59,9 +59,8 @@ lbocr run --pages 1-5 --proof --txt *.pdf  # quick test on the first five pages
 | `--txt` | also write plain text |
 | `--pages 1-3,7` | only these pages; the output then contains only them |
 | `-o DIR` | output folder (default: next to the input) |
-| `--long-s keep` | write ſ as the model reads it (default; Kraken writes ſ, Swe19centOCR writes s) |
+| `--long-s keep` | write ſ where the page has it (default) |
 | `--long-s normalize` | write ſ as s, so the PDF can be searched with ordinary spelling |
-| `--long-s restore` | turn s into ſ except at the end of a word (for Swe19centOCR and Fenrir, diplomatic output) |
 | `--cpu` | run Swe19centOCR without the GPU (about 15× slower) |
 
 Finished pages are saved as the job goes. If it stops, run the same command again and it continues after the last finished page. The saved pages are removed when the PDF is written, or after 30 days.
@@ -78,6 +77,7 @@ From the project directory, `lbocr alfred` packages the current `alfred/` folder
 2. Kraken's default segmentation model finds the text lines, and the fraktur model reads them. Kraken gives a position for every character.
 3. `fraktur`: the words and positions come straight from Kraken. `swe19`: the page (scaled to 1400 px on its longest side, which gave the best accuracy in our tests) goes to Swe19centOCR in a private `llama-server`. The model returns text without positions, so its transcription is aligned character by character with Kraken's reading of the same page, and each word takes the position of the Kraken characters it matched.
    `fenrir`: the page is read three times, whole at 2048 px, in two halves and in four magnified strips. The readings are combined, and doubtful letters such as ä/å and f/s are checked against the scan and the surrounding text. `--fast` uses only the first reading. The words are then placed in the same way as for `swe19`.
+   Fenrir and Kraken write long s as the page has it; Swe19 writes s. Kraken's reading decides which of the two is written. Where it did not see the letter, a page that uses ſ gets it everywhere except at the end of a word.
 4. The old text is removed from the page (images and graphics are untouched), and the new words are written as invisible text (Noto Sans, which covers ſ, ꝛ and superscript e), each word scaled to the width of the word in the scan.
 
 ## Accuracy
@@ -93,24 +93,24 @@ Character error rates for `fenrir` (December 2026). It was trained on none of th
 
 | | `fenrir` | `fenrir --fast` |
 |---|---:|---:|
-| Fraktur, 25 development pages from 6 books | 1.80% | 2.18% |
-| Fraktur, 10 pages from 7 other books | 2.04% | 2.47% |
-| Fraktur, 10 pages from 10 new books | 1.44% | not measured |
-| Roman type, 50 development pages | 0.26% | 0.47% |
+| Fraktur, 25 development pages from 6 books | 1.63% | 1.94% |
+| Fraktur, 10 pages from 7 other books | 1.83% | 2.29% |
+| Fraktur, 10 pages from 10 new books | 1.36% | 1.53% |
+| Roman type, 50 development pages | 0.27% | 0.51% |
 
 The development pages were used to compare many models, so those figures are somewhat optimistic. The reference texts for the two other sets were proofread by AI, not by a person. The two tables use different pages and cannot be compared with each other.
 
 Without Fenrir: Kraken for fraktur, Swe19centOCR for roman type. Kraken does not do titles or decorated initials in roman type well.
 
 ## Memory
-Fenrir peaks at about 7 GB, and Kraken uses about 1.5 GB. This was measured on a Mac with 64 GB; Fenrir has not been tested on a 16 GB Mac.
+Fenrir peaks at about 7 GB, and Kraken at about 5 GB while it reads a page. This was measured on a Mac with 64 GB; Fenrir has not been tested on a 16 GB Mac, where it will be tight.
 
-On a 16 GB M1, Swe19centOCR-8B Q4_K_M uses about 7.8 GB (weights 4.7 GB, image encoder up to 1.6 GB, 8k context 1.15 GB) and Kraken about 1.5 GB. Close other heavy apps. The llama-server context is fixed at 8192 tokens: by default llama.cpp would size it for the model's full 262k-token context and run out of memory.
+On a 16 GB M1, Swe19centOCR-8B Q4_K_M uses about 7.8 GB (weights 4.7 GB, image encoder up to 1.6 GB, 8k context 1.15 GB), and Kraken comes on top of that. Close other heavy apps. The llama-server context is fixed at 8192 tokens: by default llama.cpp would size it for the model's full 262k-token context and run out of memory.
 
 ## Credits
 - Kraken: Benjamin Kiessling, <https://kraken.re>.
 - Swedish fraktur model: Magnus Kolsjö, CC-BY-4.0, trained on Språkbanken's *Svensk fraktur 1626–1816*.
-- Fenrir: Litteraturbanken, Apache-2.0, trained on [these pages](https://huggingface.co/datasets/litteraturbanken/fenrir-ocr-data). Built on Swe19centOCR.
+- Fenrir: Litteraturbanken, Apache-2.0, trained on [these pages](https://huggingface.co/datasets/litteraturbanken/fenrir-ocr-data). [`training/`](training/README.md) has everything needed to train it again. Built on Swe19centOCR.
 - Swe19centOCR: J0hanski, Apache-2.0, fine-tuned from Qwen3-VL. GGUF conversions by mradermacher.
 - llama.cpp: ggml-org, MIT.
 - PyMuPDF: Artifex, AGPL-3.0 or a commercial licence.

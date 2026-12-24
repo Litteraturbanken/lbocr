@@ -188,7 +188,7 @@ class SetupTests(Home):
 
     def test_installed_engine_starts(self):
         files = {k: str(self.dir) for k in ("python", "base", "adapter")}
-        config.save({"fenrir": {"version": config.FENRIR_VERSION, **files}})
+        config.save({"fenrir": {"revision": config.FENRIR_REVISION, **files}})
         with (patch.object(pipeline.config, "kraken_model", return_value=self.book),
               patch.object(pipeline, "Kraken"), patch("lbocr.fenrir.client.Fenrir") as reader):
             engines = pipeline.Engines(pipeline.Options(engine="fenrir", fast=True), log=lambda _: None)
@@ -212,9 +212,9 @@ class DefaultTests(Home):
     def test_fenrir_is_the_default_only_where_this_version_is_installed(self):
         self.assertEqual(self.chosen(), "fraktur")
         self.assertEqual(self.chosen("--fast"), "fenrir")
-        config.save({"fenrir": {"version": "older"}})
+        config.save({"fenrir": {"revision": "older"}})
         self.assertEqual(self.chosen(), "fraktur")
-        config.save({"fenrir": {"version": config.FENRIR_VERSION}})
+        config.save({"fenrir": {"revision": config.FENRIR_REVISION}})
         self.assertEqual(self.chosen(), "fenrir")
         self.assertEqual(self.chosen("--cpu"), "fraktur")
         self.assertEqual(self.chosen("-e", "swe19"), "swe19")

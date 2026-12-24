@@ -199,7 +199,7 @@ def install_fenrir(source: Path | None) -> dict:
     home = config.fenrir_home()
     _fenrir_model(source, home)
     python = _python_env(config.HOME / "fenrir-python")
-    return {"version": config.FENRIR_VERSION, "python": str(python), "base": str(home / "base"),
+    return {"revision": config.FENRIR_REVISION, "python": str(python), "base": str(home / "base"),
             "adapter": str(home / "adapter.safetensors")}
 
 
@@ -249,5 +249,5 @@ def doctor() -> int:
     fenrir = cfg.get("fenrir")
     if fenrir:
         found = all(Path(fenrir[k]).exists() for k in ("python", "base", "adapter"))
-        line(found and fenrir["version"] == config.FENRIR_VERSION, f"Fenrir {fenrir['version']}", str(Path(fenrir["base"]).parent))
+        line(found and fenrir.get("revision") == config.FENRIR_REVISION, "Fenrir", str(Path(fenrir["base"]).parent))
     return 0 if ok else 1

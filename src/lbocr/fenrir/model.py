@@ -47,19 +47,34 @@ def _wrap(parent, names):
         setattr(parent, name, LowRank(getattr(parent, name)))
 
 
+def attach(net):
+    """Freeze the base and put the adapter's layers, empty, where they belong."""
+    net.freeze()
+    for block in net.language_model.layers:
+        _wrap(block.self_attn, ("q_proj", "v_proj"))
+    vision = net.vision_tower
+    _wrap(vision.merger, ("linear_fc1", "linear_fc2"))
+    for block in vision.blocks[-6:]:
+        _wrap(block.attn, ("qkv", "proj"))
+        _wrap(block.mlp, ("linear_fc1", "linear_fc2"))
+
+
+def prepare(im, size: int):
+    """An image as the model sees it in training and in use."""
+    im = im.convert("RGB")
+    scale = min(1, size / max(im.size))
+    im = im.resize((round(im.width * scale), round(im.height * scale)))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=92)  # the training images were JPEGs too
+    return Image.open(buf).convert("RGB")
+
+
 class Model:
     def __init__(self, base: Path, adapter: Path):
         mx.set_memory_limit(20 * 2**30)
         mx.set_cache_limit(512 * 2**20)
         self.net, self.proc = load(str(base))
-        self.net.freeze()
-        for block in self.net.language_model.layers:
-            _wrap(block.self_attn, ("q_proj", "v_proj"))
-        vision = self.net.vision_tower
-        _wrap(vision.merger, ("linear_fc1", "linear_fc2"))
-        for block in vision.blocks[-6:]:
-            _wrap(block.attn, ("qkv", "proj"))
-            _wrap(block.mlp, ("linear_fc1", "linear_fc2"))
+        attach(self.net)
         weights = mx.load(str(adapter))
         slots = {k: v for k, v in tree_flatten(self.net.parameters()) if k.endswith((".a", ".b"))}
         if {k: v.shape for k, v in slots.items()} != {k: v.shape for k, v in weights.items()}:
@@ -71,12 +86,7 @@ class Model:
 
     def read(self, im, size: int, limit: int = 1536, rule: str = "") -> tuple[str, bool]:
         """Transcribe one image. The flag tells whether the reading ended normally."""
-        im = im.convert("RGB")
-        scale = min(1, size / max(im.size))
-        im = im.resize((round(im.width * scale), round(im.height * scale)))
-        buf = io.BytesIO()
-        im.save(buf, "JPEG", quality=92)  # the training images were JPEGs too
-        im = Image.open(buf).convert("RGB")
+        im = prepare(im, size)
         prompt = self.prompt.replace("<|im_end|>", rule + "<|im_end|>", 1)
         out = generate(self.net, self.proc, prompt=prompt, image=[im], temperature=0.0,
                        max_tokens=limit, verbose=False)

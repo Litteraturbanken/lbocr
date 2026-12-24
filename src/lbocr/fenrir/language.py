@@ -84,7 +84,7 @@ def pairs(text, draft, sites):
 
 def _flowing(s):
     s = re.sub(r"(?<=\w)[-=]\s*\n *(?=\w)", "", s)
-    return " ".join(s.replace("/", ",").replace("ſ", "s").split())
+    return " ".join(s.replace("/", ",").split())
 
 
 def _contrasts(text):

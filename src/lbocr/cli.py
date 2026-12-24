@@ -175,9 +175,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--txt", action="store_true", help="also write the plain text")
     r.add_argument("--pages", help="only these pages, e.g. 1-3,7 (the output then holds only them)")
     r.add_argument("-o", "--out-dir", help="output folder (default: next to the input)")
-    r.add_argument("--long-s", choices=["keep", "normalize", "restore"], default="keep",
-                   help="keep the model's ſ/s as is (default); normalize: write ſ as s, so the PDF can be "
-                        "searched with modern spelling; restore: turn s into ſ except at word end (swe19, fenrir)")
+    r.add_argument("--long-s", choices=["keep", "normalize"], default="keep",
+                   help="keep: write ſ where the page has it (default); normalize: write ſ as s, so the PDF can "
+                        "be searched with modern spelling")
     r.add_argument("--cpu", action="store_true", help="do not use the GPU for Swe19centOCR (very slow)")
     r.add_argument("--status-file", help=argparse.SUPPRESS)
     r.add_argument("--queue-root", help=argparse.SUPPRESS)
