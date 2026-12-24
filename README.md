@@ -71,10 +71,10 @@ lbocr run --pages 1-5 --proof --txt *.pdf  # quick test on the first five pages
 | `--pages 1-3,7` | only these pages; the output then contains only them |
 | `-o DIR` | output folder (default: next to the input) |
 | `--long-s keep` | write ſ where the page has it (default) |
-| `--long-s normalize` | write ſ as s, so the PDF can be searched with ordinary spelling |
+| `--long-s normalize` | write ſ as s. Apple's PDF search finds "ſom" when you type "som" either way, but other programs may not |
 | `--cpu` | run Swe19centOCR without the GPU (about 15× slower) |
 
-Finished pages are saved as the job goes. If it stops, run the same command again and it continues after the last finished page. The saved pages are removed when the PDF is written, or after 30 days.
+Kraken first finds the lines of up to 20 pages, and then Fenrir or Swe19 reads them, so that the two are never in memory together. Finished pages are saved as the job goes. If it stops, run the same command again and it continues after the last finished page. The saved pages are removed when the PDF is written, or after 30 days.
 
 When `swe19` or `fenrir` gets stuck on a page, for example by repeating one word, the page gets Kraken's text instead and the log says so.
 
@@ -114,9 +114,9 @@ The development pages were used to compare many models, so those figures are som
 Without Fenrir: Kraken for fraktur, Swe19centOCR for roman type. Kraken does not do titles or decorated initials in roman type well.
 
 ## Memory
-Fenrir peaks at about 7 GB, and Kraken at about 5 GB while it reads a page. This was measured on a Mac with 64 GB; Fenrir has not been tested on a 16 GB Mac, where it will be tight.
+With Fenrir, `lbocr` peaks at about 8.5 GB, measured on a Mac with 64 GB. Kraken needs about 4 GB of its own, but the two take turns. Fenrir has not been tested on a 16 GB Mac.
 
-On a 16 GB M1, Swe19centOCR-8B Q4_K_M uses about 7.8 GB (weights 4.7 GB, image encoder up to 1.6 GB, 8k context 1.15 GB), and Kraken comes on top of that. Close other heavy apps. The llama-server context is fixed at 8192 tokens: by default llama.cpp would size it for the model's full 262k-token context and run out of memory.
+On a 16 GB M1, Swe19centOCR-8B Q4_K_M uses about 7.8 GB (weights 4.7 GB, image encoder up to 1.6 GB, 8k context 1.15 GB). Kraken adds about 0.6 GB while it waits. Close other heavy apps. The llama-server context is fixed at 8192 tokens: by default llama.cpp would size it for the model's full 262k-token context and run out of memory.
 
 ## Credits
 - Kraken: Benjamin Kiessling, <https://kraken.re>.
