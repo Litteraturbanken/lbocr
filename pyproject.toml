@@ -3,6 +3,8 @@ name = "lbocr"
 dynamic = ["version"]
 description = "Re-OCR scanned PDFs of historical Swedish print with Kraken (fraktur) or Swe19centOCR"
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.11,<3.14"
 dependencies = [
     "kraken>=7.3,<8",

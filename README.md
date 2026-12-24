@@ -113,3 +113,9 @@ On a 16 GB M1, Swe19centOCR-8B Q4_K_M uses about 7.8 GB (weights 4.7 GB, image e
 - Fenrir: Litteraturbanken, Apache-2.0, trained on [these pages](https://huggingface.co/datasets/litteraturbanken/fenrir-ocr-data). Built on Swe19centOCR.
 - Swe19centOCR: J0hanski, Apache-2.0, fine-tuned from Qwen3-VL. GGUF conversions by mradermacher.
 - llama.cpp: ggml-org, MIT.
+- PyMuPDF: Artifex, AGPL-3.0 or a commercial licence.
+
+## License
+Copyright 2026 Litteraturbanken. The code in this repository is licensed under the [Apache License 2.0](LICENSE).
+
+The models and Python packages that setup downloads have their own licences, listed above. PyMuPDF is under AGPL-3.0, so anyone who distributes lbocr bundled with it must also follow those terms.
