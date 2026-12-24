@@ -42,7 +42,7 @@ class Home(unittest.TestCase):
 
 class ResumeTests(Home):
     def engines(self, *results):
-        e = MagicMock(version="fenrir-1 test")
+        e = MagicMock(version="fenrir-1 test", crashed=False)
         e.lines.return_value = [line()]
         e.read.side_effect = results
         return e
@@ -63,6 +63,24 @@ class ResumeTests(Home):
         self.assertEqual(out["txt"].name, "book.ocr-fenrir-1.txt")
         self.assertEqual(sum("already read" in m for m in self.log), 2)
         self.assertEqual(list((config.HOME / "pages").iterdir()), [])
+
+    def test_a_page_that_stopped_the_reader_is_tried_again_in_a_rerun(self):
+        first = self.engines()
+        first.read.side_effect = self.stops_on_the_second_page(first)
+        with self.assertRaises(VLMError):
+            self.run_book(first)
+        saved = Pages(self.book, "fenrir-1 test")
+        self.assertEqual([saved.load(p) is not None for p in range(3)], [True, False, False])
+
+    @staticmethod
+    def stops_on_the_second_page(engines):
+        def read(*_):
+            n = engines.read.call_count
+            engines.crashed = n == 2
+            if n == 3:
+                raise VLMError("stopped")
+            return "Ett" if n == 1 else None
+        return read
 
     def test_saved_pages_belong_to_their_page_number_file_and_engine(self):
         with self.assertRaises(VLMError):
@@ -92,6 +110,35 @@ class FallbackTests(unittest.TestCase):
         self.assertIsNone(e.read(None, [line()], log.append))
         self.assertIn("Kraken", log[0])
         self.assertEqual(e.read(None, [line()], log.append), "Hej")
+
+    def test_a_page_that_stops_the_reader_does_not_stop_the_book(self):
+        e = pipeline.Engines.__new__(pipeline.Engines)
+        readers, log = [], []
+        stop = VLMError("stopped")
+        # The first stop is an accident, the page after it stops the reader every time, and the next one works again.
+        answers = iter([stop, "Ett", stop, stop, "Tre", stop, stop, stop, stop])
+
+        def make():
+            readers.append(MagicMock(note=""))
+            readers[-1].transcribe.side_effect = lambda *_: self.answer(next(answers))
+            return readers[-1]
+
+        e.make, e.reader = make, None
+        read = lambda: (e.read(None, [line()], log.append), e.crashed)
+        self.assertEqual([read(), read(), read()], [("Ett", False), (None, True), ("Tre", False)])
+        self.assertEqual(len(readers), 4)
+        for r in readers[:3]:
+            r.__exit__.assert_called_once()
+        self.assertEqual(read(), (None, True))
+        with self.assertRaises(VLMError):  # two pages in a row: something else is wrong
+            read()
+        self.assertEqual(sum("Kraken" in m for m in log), 2)
+
+    @staticmethod
+    def answer(a):
+        if isinstance(a, Exception):
+            raise a
+        return a
 
     def test_kraken_and_the_reader_are_never_in_memory_together(self):
         running, order = [], []

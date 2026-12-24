@@ -104,6 +104,8 @@ class Swe19:
                 out = json.load(r)
         except urllib.error.HTTPError as e:
             raise VLMError(f"llama-server: {e.code} {e.read()[:500]!r}") from e
+        except OSError as e:
+            raise VLMError(f"llama-server did not answer ({e}); see {self.log_path}") from e
         choice = out["choices"][0]
         text = choice["message"]["content"] or ""
         if choice.get("finish_reason") == "length" or runaway(text):

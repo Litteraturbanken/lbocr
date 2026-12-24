@@ -16,7 +16,7 @@ import pymupdf
 from . import align, config, pdfio
 from .layout import Kraken, Line
 from .pages import Pages
-from .vlm import PageFailed
+from .vlm import PageFailed, VLMError
 
 BATCH = 20  # pages that Kraken prepares before the reader starts
 
@@ -69,6 +69,8 @@ class Engines(contextlib.AbstractContextManager):
     `lines` stops the reader, `read` starts it again.
     """
 
+    crashed = False  # the last page stopped the reader, twice
+
     def __init__(self, opts: Options, log: Callable[[str], None] = print):
         cfg = config.load()
         km = config.kraken_model()
@@ -110,14 +112,26 @@ class Engines(contextlib.AbstractContextManager):
         """The reader's text, or None if Kraken's own, that of `lines`, is to be used."""
         if not self.make:
             return None
-        if not self.reader:
-            self.reader = self.make()
-            self.reader.__enter__()
-        try:
-            text = self.reader.transcribe(im, "\n".join(line.text for line in lines))
-        except PageFailed as e:
-            log(f"  ! {e}; using Kraken's text for this page")
+        for again in (False, True):
+            if not self.reader:
+                self.reader = self.make()
+                self.reader.__enter__()
+            try:
+                text = self.reader.transcribe(im, "\n".join(line.text for line in lines))
+                break
+            except PageFailed as e:
+                self.crashed = False
+                log(f"  ! {e}; using Kraken's text for this page")
+                return None
+            except VLMError as e:
+                self.__exit__(None, None, None)
+                if again and self.crashed:  # the page before this one too, so the pages are not to blame
+                    raise
+                log(f"  ! {e}; " + ("using Kraken's text for this page" if again else "starting it again"))
+        else:
+            self.crashed = True
             return None
+        self.crashed = False
         if note := getattr(self.reader, "note", ""):
             log(f"  ! {note}")
         return text
@@ -149,6 +163,8 @@ def process(src: Path, opts: Options, engines: Engines, log: Callable[[str], Non
             log(f"  finding the lines of {len(todo)} pages …")
         for p in todo:
             found[p] = engines.lines(image(p))
+            if progress:
+                progress(first, len(pages))  # also lets a paused job wait here
 
     t_start = time.time()
     for n, pno in enumerate(pages, 1):
@@ -161,7 +177,8 @@ def process(src: Path, opts: Options, engines: Engines, log: Callable[[str], Non
         if not reused:
             lines = found.pop(pno)
             page_result = lines, engines.read(im, lines, log)
-            saved.save(numbers[pno], *page_result)
+            if not engines.crashed:  # otherwise a rerun tries this page once more
+                saved.save(numbers[pno], *page_result)
         lines, text = page_result
         if text is not None:
             if opts.long_s == "keep":
