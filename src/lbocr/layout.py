@@ -74,6 +74,14 @@ class Line:
         return out
 
 
+def _free_gpu_memory() -> None:
+    """PyTorch keeps the graphics memory of every page size it has seen: tens of GB in a long book."""
+    import torch
+
+    if torch.backends.mps.is_available():
+        torch.mps.empty_cache()
+
+
 def _line_from_record(rec) -> Line | None:
     text = rec.prediction
     if not text.strip():
@@ -114,12 +122,12 @@ class Kraken:
         self.rec_cfg = RecognitionInferenceConfig()
 
     def lines(self, im) -> list[Line]:
-        seg = self.seg_model.predict(im, self.seg_cfg)
-        if not seg.lines:
-            return []
-        out = []
-        for rec in self.rec_model.predict(im, seg, self.rec_cfg):
-            line = _line_from_record(rec)
-            if line:
-                out.append(line)
-        return out
+        try:
+            seg = self.seg_model.predict(im, self.seg_cfg)
+            _free_gpu_memory()
+            if not seg.lines:
+                return []
+            records = self.rec_model.predict(im, seg, self.rec_cfg)
+            return [line for line in map(_line_from_record, records) if line]
+        finally:
+            _free_gpu_memory()
