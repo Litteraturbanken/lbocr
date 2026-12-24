@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 GUESSES = 12  # tokens of the draft that are checked in one step
-CLOSE = 0.75  # a choice this close can fall either way when several tokens are computed together
+CLOSE = 1.5  # computing several tokens together shifts the scores by up to 0.5, so closer calls are made alone
 
 
 def guess(done: list[int], draft: list[int], at: int) -> int | None:
