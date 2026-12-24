@@ -37,6 +37,17 @@ The script refuses to replace an existing `lbocr` tool or command. If setup is i
 
 If Alfred 6 is installed in /Applications, the installer also builds `lbocr.alfredworkflow` in the repository and opens it for import. The generated archive can be deleted after import.
 
+## Updating
+In the folder with the repository:
+
+```sh
+git pull
+uv tool install --reinstall --python 3.12 .
+lbocr setup
+```
+
+The last command downloads only what is new or missing. `lbocr doctor` tells if it is needed.
+
 ## Updating model revisions
 The model repository revisions are listed in `src/lbocr/config.py` as `KRAKEN_REVISION`, `FENRIR_REVISION` and `SWE19["8b"]["revision"]`. `FENRIR_FILES` also holds the checksums of the Fenrir files. To update, select full Hugging Face commit hashes, test installation and OCR on representative pages, then update these values together with the test results. The model and image encoder always come from the same Swe19 revision. If an installed file differs from the selected revision, setup refuses to overwrite it; move the old file aside before retrying.
 

@@ -81,7 +81,7 @@ class Swe19:
             except subprocess.TimeoutExpired:
                 self.proc.kill()
 
-    def transcribe(self, im) -> str:
+    def transcribe(self, im, draft: str = "") -> str:  # makes no use of a draft
         im = im.convert("RGB")
         scale = self.max_side / max(im.size)
         if scale < 1:

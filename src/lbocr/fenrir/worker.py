@@ -30,7 +30,7 @@ def main() -> None:
         with Image.open(request["image"]) as raw:
             im = raw.convert("RGB")
         try:
-            text, note = read_page(model, im, request["fast"])
+            text, note = read_page(model, im, request["fast"], request["draft"])
             answer(text=text, note=note)
         except PageFailed as e:
             answer(failed=str(e))

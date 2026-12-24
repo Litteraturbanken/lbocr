@@ -240,14 +240,20 @@ def doctor() -> int:
     print(f"lbocr home: {config.HOME}")
     print(f"RAM: {config.total_ram_gb():.0f} GB, machine: {platform.machine()}, macOS {platform.mac_ver()[0]}")
     line(config.kraken_model().exists(), "Kraken fraktur model", str(config.kraken_model()))
-    server = cfg.get("llama_server")
-    line(bool(server and Path(server).exists()), "llama-server", server or "not installed (only needed for swe19)")
+    fenrir = cfg.get("fenrir")
+    if not fenrir:
+        print("  – Fenrir: not installed. To install it, run: lbocr setup")
+    elif fenrir.get("revision") != config.FENRIR_REVISION:
+        line(False, "Fenrir", "this lbocr needs a newer version. Run: lbocr setup")
+    else:
+        line(all(Path(fenrir[k]).exists() for k in ("python", "base", "adapter")), "Fenrir",
+             str(Path(fenrir["base"]).parent))
     quant = cfg.get("swe19", {}).get("8b")
     if quant:
+        server = cfg.get("llama_server")
+        line(bool(server and Path(server).exists()), "llama-server", server or "")
         model, mmproj = config.swe19_files("8b", quant)
         line(model.exists() and mmproj.exists(), f"Swe19centOCR-8B {quant}", str(model.parent))
-    fenrir = cfg.get("fenrir")
-    if fenrir:
-        found = all(Path(fenrir[k]).exists() for k in ("python", "base", "adapter"))
-        line(found and fenrir.get("revision") == config.FENRIR_REVISION, "Fenrir", str(Path(fenrir["base"]).parent))
+    else:
+        print("  – Swe19centOCR: not installed (optional)")
     return 0 if ok else 1

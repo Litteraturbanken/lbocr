@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import sys
 import tempfile
@@ -87,9 +89,9 @@ class FallbackTests(unittest.TestCase):
         e.make, e.reader = MagicMock(), MagicMock(note="")
         e.reader.transcribe.side_effect = [PageFailed("no end"), "Hej"]
         log = []
-        self.assertIsNone(e.read(None, log.append))
+        self.assertIsNone(e.read(None, [line()], log.append))
         self.assertIn("Kraken", log[0])
-        self.assertEqual(e.read(None, log.append), "Hej")
+        self.assertEqual(e.read(None, [line()], log.append), "Hej")
 
     def test_kraken_and_the_reader_are_never_in_memory_together(self):
         running, order = [], []
@@ -101,7 +103,8 @@ class FallbackTests(unittest.TestCase):
             def __exit__(self, *exc):
                 running.remove(self)
 
-            def transcribe(self, im):
+            def transcribe(self, im, draft):
+                assert draft == "Hej alla"
                 order.append("read")
                 return "Hej"
 
@@ -157,10 +160,10 @@ class ClientTests(Home):
         with self.client("""
 for n, row in enumerate(sys.stdin):
     r = json.loads(row)
-    assert r["fast"] and open(r["image"], "rb").read(4) == b"\\x89PNG"
+    assert r["fast"] and r["draft"] == ("" if n else "utkast") and open(r["image"], "rb").read(4) == b"\\x89PNG"
     print(json.dumps(dict(failed="no end") if n else dict(text="Å ſ", note="skipped")), flush=True)
 """) as w:
-            self.assertEqual(w.transcribe(Image.new("L", (9, 9))), "Å ſ")
+            self.assertEqual(w.transcribe(Image.new("L", (9, 9)), "utkast"), "Å ſ")
             self.assertEqual(w.note, "skipped")
             self.assertRaises(PageFailed, w.transcribe, Image.new("L", (9, 9)))
         self.assertIsNotNone(w.proc.poll())
@@ -225,7 +228,7 @@ class SetupTests(Home):
         with (patch.object(pipeline.config, "kraken_model", return_value=self.book),
               patch.object(pipeline, "Kraken"), patch("lbocr.fenrir.client.Fenrir") as reader):
             engines = pipeline.Engines(pipeline.Options(engine="fenrir", fast=True), log=lambda _: None)
-            engines.read(None, lambda _: None)
+            engines.read(None, [], lambda _: None)
         self.assertIn(config.FENRIR_FILES["adapter.safetensors"], engines.version)
         self.assertTrue(reader.called)
 
@@ -233,6 +236,28 @@ class SetupTests(Home):
         with patch.object(pipeline.config, "kraken_model", return_value=self.book):
             with self.assertRaisesRegex(SystemExit, "--engines fenrir"):
                 pipeline.Engines(pipeline.Options(engine="fenrir"), log=lambda _: None)
+
+
+class DoctorTests(Home):
+    def doctor(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = install.doctor()
+        return code, out.getvalue()
+
+    def test_optional_engines_are_no_failure_but_an_outdated_one_is(self):
+        config.kraken_model().parent.mkdir(parents=True)
+        config.kraken_model().touch()
+        code, said = self.doctor()
+        self.assertEqual(code, 0)
+        self.assertIn("lbocr setup", said)
+        config.save({"fenrir": {"revision": "older"}})
+        code, said = self.doctor()
+        self.assertEqual(code, 1)
+        self.assertIn("newer version", said)
+        files = {k: str(self.dir) for k in ("python", "base", "adapter")}
+        config.save({"fenrir": {"revision": config.FENRIR_REVISION, **files}})
+        self.assertEqual(self.doctor()[0], 0)
 
 
 class DefaultTests(Home):

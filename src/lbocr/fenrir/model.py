@@ -9,11 +9,15 @@ import mlx.core as mx
 from mlx import nn
 from mlx.utils import tree_flatten
 from mlx_vlm import generate, load
+from mlx_vlm.generate.ar import generate_step
+from mlx_vlm.models.cache import make_prompt_cache
 from mlx_vlm.prompt_utils import apply_chat_template
+from mlx_vlm.utils import prepare_inputs
 from PIL import Image
 
 from ..align import clean_vlm_text
 from ..config import SWE19_PROMPT
+from .draft import follow
 from .text import runaway
 
 RANK = 16
@@ -84,14 +88,46 @@ class Model:
         mx.eval(self.net.parameters())
         self.prompt = apply_chat_template(self.proc, self.net.config, SWE19_PROMPT, num_images=1)
 
-    def read(self, im, size: int, limit: int = 1536, rule: str = "") -> tuple[str, bool]:
-        """Transcribe one image. The flag tells whether the reading ended normally."""
+    def read(self, im, size: int, limit: int = 1536, rule: str = "", draft: str = "") -> tuple[str, bool]:
+        """Transcribe one image. The flag tells whether the reading ended normally.
+
+        A draft, such as another reading of the same text, makes it faster and does not change what is read.
+        """
         im = prepare(im, size)
         prompt = self.prompt.replace("<|im_end|>", rule + "<|im_end|>", 1)
-        out = generate(self.net, self.proc, prompt=prompt, image=[im], temperature=0.0,
-                       max_tokens=limit, verbose=False)
-        text = clean_vlm_text(out.text)
-        return text, out.generation_tokens < limit and not runaway(text)
+        if draft:
+            text, ended = self._follow(im, prompt, limit, draft)
+        else:
+            out = generate(self.net, self.proc, prompt=prompt, image=[im], temperature=0.0,
+                           max_tokens=limit, verbose=False)
+            text, ended = out.text, out.generation_tokens < limit
+        text = clean_vlm_text(text)
+        return text, ended and not runaway(text)
+
+    def _follow(self, im, prompt: str, limit: int, draft: str) -> tuple[str, bool]:
+        tok, net = self.proc.tokenizer, self.net
+        inputs = prepare_inputs(self.proc, images=[im], prompts=prompt, image_token_index=net.config.image_token_index)
+        ids, pixels, mask = (inputs.pop(k) for k in ("input_ids", "pixel_values", "attention_mask"))
+        cache = make_prompt_cache(net.language_model)
+        start = generate_step(ids, net, pixels, mask, prompt_cache=cache, max_tokens=limit, temperature=0.0, **inputs)
+        first = int(next(start)[0])
+        start.close()
+
+        def trim(n: int) -> None:
+            for layer in cache if n else ():
+                layer.trim(n)
+
+        def step(tokens: list[int]) -> tuple[list[int], list[float]]:
+            logits = net.language_model(mx.array([tokens]), cache=cache).logits[0].astype(mx.float32)
+            top = mx.sort(mx.topk(logits, 2, axis=-1), axis=-1)
+            best, lead = mx.argmax(logits, axis=-1), top[:, 1] - top[:, 0]
+            mx.eval(best, lead)
+            return best.tolist(), lead.tolist()
+
+        trim(cache[0].offset - ids.shape[1])  # generate_step may have gone ahead
+        done, ended = follow(step, trim, first, tok.encode(draft, add_special_tokens=False),
+                             tok.stopping_criteria, limit)
+        return tok.decode(done, clean_up_tokenization_spaces=False), ended
 
     def losses(self, strings: list[str]) -> list[float]:
         """How unlikely the language layers find each string."""

@@ -16,48 +16,48 @@ class PageFailed(ValueError):
     """The model did not produce a usable transcription of the page."""
 
 
-def _whole(model, im, size, rule=""):
+def _whole(model, im, size, rule="", draft=""):
     """The full page in one go, or in two halves when that does not end normally."""
-    text, ok = model.read(im, size, rule=rule)
+    text, ok = model.read(im, size, rule=rule, draft=draft)
     if ok:
         return text, True
-    parts = [model.read(crop, size, rule=rule) for crop in geometry.divide(im)]
+    parts = [model.read(crop, size, rule=rule, draft=draft) for crop in geometry.divide(im)]
     return "\n".join(t for t, _ in parts), all(ok for _, ok in parts)
 
 
-def _bands(model, im, size):
+def _bands(model, im, size, draft):
     """Two overlapping, enlarged bands, or the full page when they cannot be joined."""
     parts = []
     for crop in geometry.halves(im):
         scale = min(1.6, size / max(crop.size))
         if scale > 1:
             crop = crop.resize((round(crop.width * scale), round(crop.height * scale)), LANCZOS)
-        parts.append(model.read(crop, size))
+        parts.append(model.read(crop, size, draft=draft))
     if all(ok for _, ok in parts):
         joined = join(*(t for t, _ in parts))
         if joined:
             return joined, True
-    return _whole(model, im, size)
+    return _whole(model, im, size, draft=draft)
 
 
 def _close(model, paper, whole):
     """Four magnified strips, or enhanced bands when a strip fails or the text differs too much."""
     texts = []
     for tile in geometry.quarters(paper):
-        text, ok = model.read(tile, 2048, 640)
+        text, ok = model.read(tile, 2048, 640, draft=whole)
         texts.append(text)
         if not ok:
             break
     text = "\n".join(texts)
     if not ok or Levenshtein.normalized_distance(whole, text) > 0.20:
-        text, _ = _bands(model, geometry.enhance(paper), 1600)
+        text, _ = _bands(model, geometry.enhance(paper), 1600, whole)
     return text
 
 
-def views(model, im):
+def views(model, im, draft=""):
     paper = geometry.isolate(im)
-    whole, _ = _whole(model, paper, 2048, RULE)
-    halves, ok = _bands(model, paper, 1600)
+    whole, _ = _whole(model, paper, 2048, RULE, draft)
+    halves, ok = _bands(model, paper, 1600, whole)
     if not ok:
         raise PageFailed("no reading of the page ended normally")
     return [halves, whole, _close(model, paper, whole)]
@@ -74,15 +74,15 @@ def settle(im, readings, losses):
     return inline(spacing(restore(printed, text), readings))
 
 
-def read_page(model, im, fast: bool = False) -> tuple[str, str]:
-    """The text, and a remark when something was skipped."""
+def read_page(model, im, fast: bool = False, draft: str = "") -> tuple[str, str]:
+    """The text, and a remark when something was skipped. A draft of the text only makes it faster."""
     im = im.convert("RGB")
     if fast:
-        text, ok = _whole(model, geometry.isolate(im), 2048, RULE)
+        text, ok = _whole(model, geometry.isolate(im), 2048, RULE, draft)
         if not ok:
             raise PageFailed("the reading did not end normally")
         return text, ""
-    readings = views(model, im)
+    readings = views(model, im, draft)
     try:
         text = settle(im, readings, model.losses)
     except ValueError as e:

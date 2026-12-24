@@ -54,5 +54,5 @@ class PipelineCleanupTests(unittest.TestCase):
             with patch.object(pipeline.config, "load", return_value=cfg), patch.object(pipeline.config, "kraken_model", return_value=path), patch.object(pipeline.config, "swe19_files", return_value=(path, path)), patch("lbocr.vlm.Swe19", return_value=server), patch.object(pipeline, "Kraken"):
                 with self.assertRaises(RuntimeError):
                     with pipeline.Engines(pipeline.Options(engine="swe19"), log=lambda _: None) as engines:
-                        engines.read(None, lambda _: None)
+                        engines.read(None, [], lambda _: None)
             server.__exit__.assert_called_once()

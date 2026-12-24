@@ -62,12 +62,13 @@ class Fenrir:
             raise VLMError(f"The Fenrir reader stopped (code {self.proc.wait()}); see {self.log_path}")
         return json.loads(line)
 
-    def transcribe(self, im) -> str:
+    def transcribe(self, im, draft: str = "") -> str:
+        """The text of the page. A rough draft of it, such as Kraken's, saves time."""
         with tempfile.NamedTemporaryFile(prefix="lbocr-page-", suffix=".png") as f:
             im.convert("RGB").save(f, "PNG", compress_level=1)
             f.flush()
             try:
-                self.proc.stdin.write(json.dumps({"image": f.name, "fast": self.fast}) + "\n")
+                self.proc.stdin.write(json.dumps({"image": f.name, "fast": self.fast, "draft": draft}) + "\n")
                 self.proc.stdin.flush()
             except BrokenPipeError:
                 pass  # _answer reports why the process stopped

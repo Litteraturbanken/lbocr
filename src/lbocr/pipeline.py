@@ -106,15 +106,15 @@ class Engines(contextlib.AbstractContextManager):
         self.__exit__(None, None, None)
         return self.kraken.lines(im)
 
-    def read(self, im, log: Callable[[str], None]) -> str | None:
-        """The reader's text, or None if Kraken's own is to be used."""
+    def read(self, im, lines: list[Line], log: Callable[[str], None]) -> str | None:
+        """The reader's text, or None if Kraken's own, that of `lines`, is to be used."""
         if not self.make:
             return None
         if not self.reader:
             self.reader = self.make()
             self.reader.__enter__()
         try:
-            text = self.reader.transcribe(im)
+            text = self.reader.transcribe(im, "\n".join(line.text for line in lines))
         except PageFailed as e:
             log(f"  ! {e}; using Kraken's text for this page")
             return None
@@ -159,7 +159,8 @@ def process(src: Path, opts: Options, engines: Engines, log: Callable[[str], Non
         t0 = time.time()
         page, im = doc[pno], image(pno)
         if not reused:
-            page_result = found.pop(pno), engines.read(im, log)
+            lines = found.pop(pno)
+            page_result = lines, engines.read(im, lines, log)
             saved.save(numbers[pno], *page_result)
         lines, text = page_result
         if text is not None:
