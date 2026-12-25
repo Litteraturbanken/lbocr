@@ -36,8 +36,9 @@ kraken = (
     modal.Image.debian_slim(python_version="3.12")
     .apt_install("libgl1", "libglib2.0-0", "libvips42")
     .uv_pip_install("kraken>=7.3,<8", "pymupdf==1.26.7", "pymupdf-fonts>=1.0.5", "rapidfuzz>=3.0", "huggingface_hub>=0.24")
-    .run_commands("hf download MagnusKolsjo/svensk-fraktur-kraken svensk_fraktur.mlmodel --local-dir /model "
-                  "--revision d0b838733818208fea6323ebe46079a819f46c58")
+    .run_commands("python -c \"from huggingface_hub import hf_hub_download as get; "
+                  "get('MagnusKolsjo/svensk-fraktur-kraken', 'svensk_fraktur.mlmodel', local_dir='/model', "
+                  "revision='d0b838733818208fea6323ebe46079a819f46c58')\"")
     .add_local_dir(ROOT / "src/lbocr", "/code/lbocr", ignore=["**/__pycache__"])
 )
 

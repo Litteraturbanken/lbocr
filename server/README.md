@@ -1,5 +1,5 @@
 # Fenrir on a GPU server
-`lbocr` reads one page at a time on a Mac. For whole collections, the same model can run on an NVIDIA GPU with [vLLM](https://docs.vllm.ai), which reads many pages at once. The output is one text file per scan, without word positions or PDFs.
+`lbocr` reads one page at a time on a Mac. For whole collections, the same model can run on an NVIDIA GPU with [vLLM](https://docs.vllm.ai), which reads many pages at once. The model gives only text. Kraken finds the lines on the scans, and from both `lbocr` makes a searchable PDF with every word in its place.
 
 We tried this on 25 December 2026 with vLLM 0.36.0 on one A100 with 40 GB:
 
@@ -30,14 +30,43 @@ With `--fast` it read 320 fraktur pages in 299 seconds, 0.93 seconds per page. T
 
    It is set for a GPU with 40 GB. With more memory, add for example `--max-num-seqs 64`. If the log mentions preemptions, the number is too high.
 
-3. Read a folder of scans, from the folder with the repository:
+3. Find the lines on the scans with Kraken. This needs no GPU, and must have its own Python environment, since vLLM wants other versions of the same packages. From the folder with the repository:
 
    ```sh
-   PYTHONPATH=src python -m lbocr.fenrir.server http://localhost:8000 SCANS TEXTS --fast
+   python -m venv kraken-env
+   kraken-env/bin/pip install .
+   kraken-env/bin/python -c "from huggingface_hub import hf_hub_download as get; get('MagnusKolsjo/svensk-fraktur-kraken', 'svensk_fraktur.mlmodel', local_dir='kraken-model', revision='d0b838733818208fea6323ebe46079a819f46c58')"
+   kraken-env/bin/python -m lbocr.scans lines SCANS LINES --model kraken-model/svensk_fraktur.mlmodel --workers 4
    ```
 
-   Without `--fast` it takes three readings of each page and checks doubtful letters, as on the Mac. The command can be stopped and repeated: it skips scans that already have a text. Scans that fail are listed and get no file.
+   Two processor cores per worker are enough. With 4 workers on 8 cores it took 3 seconds per page.
 
-The server does not know which pages are blank. If the model repeats its instructions or writes only punctuation, as it can on covers, the file is left empty, but it may still invent a few words on an empty page. `lbocr` avoids this by asking Kraken first whether there is any text.
+4. Read the scans, in the environment with vLLM:
+
+   ```sh
+   PYTHONPATH=src python -m lbocr.fenrir.server http://localhost:8000 SCANS TEXTS --lines LINES --fast
+   ```
+
+   Without `--fast` it takes three readings of each page and checks doubtful letters, as on the Mac. Scans where Kraken found no lines are blank and get an empty text.
+
+5. Write the PDF, with one page per scan in the order of their names:
+
+   ```sh
+   kraken-env/bin/python -m lbocr.scans pdf SCANS LINES TEXTS book.pdf
+   ```
+
+SCANS is a folder with the images of one book. Steps 3 and 4 can be stopped and repeated: they skip what is done. Scans that fail are listed and get no file.
+
+Without `--lines`, step 4 works too, but only gives texts, and the model may invent a few words on an empty page.
+
+## Word positions
+Each word gets the place of the letters it matches in Kraken's own reading of the page. Words that Kraken did not find, mostly in large titles, are placed on the nearest free ink, so their boxes are less exact. We compared the PDF of the 75 benchmark pages with Tesseract's word boxes, for words that both found exactly once on a page:
+
+| | Words compared | In place |
+|---|---:|---:|
+| Fraktur, 25 pages | 538 | 98.9% |
+| Roman, 50 pages | 2,734 | 99.8% |
+
+"In place" means on the right row, with at least half of the width in common.
 
 `modal_app.py` is how we tested it, on GPUs rented from [Modal](https://modal.com).
