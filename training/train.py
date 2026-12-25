@@ -63,7 +63,8 @@ def main(base, data, out, stop=0, peak=PEAK, commit=lambda: None):
     import mlx.optimizers as optim
     from lbocr.config import SWE19_PROMPT
     from lbocr.fenrir import geometry
-    from lbocr.fenrir.model import RULE, attach, prepare
+    from lbocr.fenrir.ask import RULE, prepare
+    from lbocr.fenrir.model import attach
     from mlx import nn
     from mlx.utils import tree_flatten, tree_map, tree_unflatten
     from mlx_vlm import load

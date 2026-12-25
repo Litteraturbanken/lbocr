@@ -6,7 +6,7 @@ from PIL import Image
 from rapidfuzz.distance import Levenshtein
 
 from . import geometry, language, marks
-from .model import RULE, TITLE
+from .ask import RULE, TITLE
 from .text import heading, inline, join, merge, restore, round_s, short_heading, spacing
 
 LANCZOS = Image.Resampling.LANCZOS

@@ -35,12 +35,9 @@ class ReaderKeepsLongS(unittest.TestCase):
         import sys
         from unittest import mock
 
-        # lbocr itself does not install these; nothing below uses them.
-        absent = {name: mock.MagicMock() for name in ("cv2", "mlx", "mlx.core", "mlx.utils", "mlx_vlm", "mlx_vlm.generate",
-                                                       "mlx_vlm.generate.ar", "mlx_vlm.models", "mlx_vlm.models.cache",
-                                                       "mlx_vlm.prompt_utils", "mlx_vlm.utils")}
-        with mock.patch.dict(sys.modules, absent):
-            from lbocr.fenrir import reader
+        # lbocr itself does not install it; nothing below uses it.
+        sys.modules.setdefault("cv2", mock.MagicMock())
+        from lbocr.fenrir import reader
 
         seen = []
 

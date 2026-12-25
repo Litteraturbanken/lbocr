@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import io
 from pathlib import Path
 
 import mlx.core as mx
@@ -13,22 +12,14 @@ from mlx_vlm.generate.ar import generate_step
 from mlx_vlm.models.cache import make_prompt_cache
 from mlx_vlm.prompt_utils import apply_chat_template
 from mlx_vlm.utils import prepare_inputs
-from PIL import Image
 
 from ..align import clean_vlm_text
 from ..config import SWE19_PROMPT
+from .ask import prepare
 from .draft import follow
 from .text import runaway
 
 RANK = 16
-RULE = (
-    " In blackletter, preserve every printed virgule as / even when short or nearly vertical. "
-    "Distinguish it from a curved comma. Preserve ä and å, J and I, and s and f exactly."
-)
-TITLE = (
-    " Transcribe the running title, page number and other printed text in the crop. "
-    "Preserve UPPERCASE, including small capitals. Do not expand or modernize."
-)
 
 
 class LowRank(nn.Module):
@@ -61,16 +52,6 @@ def attach(net):
     for block in vision.blocks[-6:]:
         _wrap(block.attn, ("qkv", "proj"))
         _wrap(block.mlp, ("linear_fc1", "linear_fc2"))
-
-
-def prepare(im, size: int):
-    """An image as the model sees it in training and in use."""
-    im = im.convert("RGB")
-    scale = min(1, size / max(im.size))
-    im = im.resize((round(im.width * scale), round(im.height * scale)))
-    buf = io.BytesIO()
-    im.save(buf, "JPEG", quality=92)  # the training images were JPEGs too
-    return Image.open(buf).convert("RGB")
 
 
 class Model:
