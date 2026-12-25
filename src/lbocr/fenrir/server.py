@@ -1,8 +1,9 @@
 """Read many pages at once with Fenrir on a GPU server that runs vLLM. See server/README.md.
 
-    python -m lbocr.fenrir.server http://localhost:8000 SCANS TEXTS [--fast] [--workers 64]
+    python -m lbocr.fenrir.server http://localhost:8000 SCANS TEXTS [--lines LINES] [--fast] [--workers 64]
 
 Writes one text file per scan. Pages that already have one are skipped, so the command can be repeated.
+LINES are Kraken's, from lbocr.scans: scans without any are blank and not read.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from PIL import Image
 
 from ..align import clean_vlm_text
 from ..config import SWE19_PROMPT
+from ..layout import load_lines
 from .ask import RULE, TITLE, jpeg
 from .reader import PageFailed, read_page
 from .text import runaway
@@ -81,11 +83,13 @@ def echo(text: str) -> bool:
     return not any(c.isalnum() for c in text) or len(text) > 20 and text in SWE19_PROMPT + RULE + TITLE
 
 
-def _page(url: str, scan: Path, target: Path, fast: bool) -> tuple[str, float, float]:
+def _page(url: str, scan: Path, target: Path, fast: bool, lines: Path | None) -> tuple[str, float, float]:
     start, busy = time.monotonic(), time.process_time()
-    with Image.open(scan) as raw:
-        im = raw.convert("RGB")
-    text, note = read_page(Server(url), im, fast)
+    text, note = "", ""
+    if lines is None or load_lines(lines / f"{scan.stem}.json"):
+        with Image.open(scan) as raw:
+            im = raw.convert("RGB")
+        text, note = read_page(Server(url), im, fast)
     if echo(text):
         text, note = "", "no text"
     part = target.with_name(f".{target.name}.{os.getpid()}")
@@ -94,16 +98,19 @@ def _page(url: str, scan: Path, target: Path, fast: bool) -> tuple[str, float, f
     return note, time.monotonic() - start, time.process_time() - busy
 
 
-def read(url: str, scans: list[Path], out: Path, fast: bool = False, workers: int = 64) -> list[str]:
+def read(url: str, scans: list[Path], out: Path, fast: bool = False, workers: int = 64,
+         lines: Path | None = None) -> list[str]:
     """Read the scans that have no text yet. Returns the names of those that failed."""
     out.mkdir(parents=True, exist_ok=True)
     todo = [(s, out / f"{s.stem}.txt") for s in scans]
     if len({t for _, t in todo}) < len(todo):
         raise ValueError("two scans have the same name")
     todo = [(s, t) for s, t in todo if not t.exists()]
+    if lines and (missing := [s.name for s, _ in todo if not (lines / f"{s.stem}.json").exists()]):
+        raise SystemExit(f"{len(missing)} scans have no lines yet: {', '.join(missing[:10])}")
     start, busy, failed = time.monotonic(), 0.0, []
     with ProcessPoolExecutor(workers) as pool:
-        jobs = {pool.submit(_page, url, s, t, fast): s.name for s, t in todo}
+        jobs = {pool.submit(_page, url, s, t, fast, lines): s.name for s, t in todo}
         for job in as_completed(jobs):
             try:
                 note, seconds, cpu = job.result()
@@ -123,11 +130,12 @@ def main() -> None:
     parser.add_argument("url")
     parser.add_argument("scans", type=Path)
     parser.add_argument("texts", type=Path)
+    parser.add_argument("--lines", type=Path, help="the folder with Kraken's lines")
     parser.add_argument("--fast", action="store_true", help="one reading per page")
     parser.add_argument("--workers", type=int, default=64, help="pages at a time")
     a = parser.parse_args()
     scans = sorted(p for p in a.scans.iterdir() if p.suffix.lower() in SCANS and not p.name.startswith("."))
-    if read(a.url, scans, a.texts, a.fast, a.workers):
+    if read(a.url, scans, a.texts, a.fast, a.workers, a.lines):
         raise SystemExit(1)
 
 

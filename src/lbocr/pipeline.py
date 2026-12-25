@@ -182,16 +182,14 @@ def process(src: Path, opts: Options, engines: Engines, log: Callable[[str], Non
                 saved.save(numbers[pno], *page_result)
         lines, text = page_result
         if text is not None:
-            if opts.long_s == "keep":
-                text = align.long_s(text, lines)
-            words = align.align(text, lines) or align.fallback_lines(text, *im.size)
+            words, text = align.place(text, lines, im, opts.long_s)
         else:
             words = [w for line in lines for w in line.words()]
             text = "\n".join(line.text for line in lines)
-        if opts.long_s == "normalize":
-            text = text.replace("ſ", "s")
-            for w in words:
-                w.text = w.text.replace("ſ", "s")
+            if opts.long_s == "normalize":
+                text = text.replace("ſ", "s")
+                for w in words:
+                    w.text = w.text.replace("ſ", "s")
         pdfio.put_words(page, words, im.size, visible=False)
         if proof is not None:
             pp = proof.new_page(width=page.rect.width, height=page.rect.height)

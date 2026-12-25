@@ -5,9 +5,11 @@ All coordinates are pixels in the page image that was given to the engine.
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 
@@ -72,6 +74,20 @@ class Line:
             elif start is None:
                 start = i
         return out
+
+
+def load_lines(path: Path) -> list[Line]:
+    return [from_dict(d) for d in json.loads(path.read_text(encoding="utf-8"))]
+
+
+def from_dict(d: dict) -> Line:
+    return Line(**{**d, "baseline_pts": [tuple(p) for p in d["baseline_pts"]]})
+
+
+def save_lines(path: Path, lines: list[Line]) -> None:
+    part = path.with_name(f".{path.name}.{os.getpid()}")
+    part.write_text(json.dumps([asdict(line) for line in lines], ensure_ascii=False), encoding="utf-8")
+    part.replace(path)
 
 
 def _free_gpu_memory() -> None:

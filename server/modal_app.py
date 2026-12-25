@@ -2,6 +2,7 @@
 
     modal run server/modal_app.py::merge
     modal run server/modal_app.py::test --out FOLDER --parts public/benchmark,public/validation [--fast] [--repeat 5]
+    modal run server/modal_app.py::positions --out FOLDER [--limit 16]
 """
 
 import os
@@ -29,6 +30,15 @@ image = (
     .env({"VLLM_CACHE_ROOT": "/cache", "TOKENIZERS_PARALLELISM": "false", "HF_HUB_OFFLINE": "1"})
     .add_local_dir(ROOT / "src/lbocr", "/code/lbocr", ignore=["**/__pycache__"])
     .add_local_file(ROOT / "server/serve.sh", "/code/serve.sh")
+)
+
+kraken = (
+    modal.Image.debian_slim(python_version="3.12")
+    .apt_install("libgl1", "libglib2.0-0", "libvips42")
+    .uv_pip_install("kraken>=7.3,<8", "pymupdf==1.26.7", "pymupdf-fonts>=1.0.5", "rapidfuzz>=3.0", "huggingface_hub>=0.24")
+    .run_commands("hf download MagnusKolsjo/svensk-fraktur-kraken svensk_fraktur.mlmodel --local-dir /model "
+                  "--revision d0b838733818208fea6323ebe46079a819f46c58")
+    .add_local_dir(ROOT / "src/lbocr", "/code/lbocr", ignore=["**/__pycache__"])
 )
 
 
@@ -74,6 +84,26 @@ def run(parts: list[str], fast: bool, repeat: int, workers: int):
         print("\n".join(x for x in Path("/tmp/log").read_text().splitlines() if "throughput" in x or "ERROR" in x)[-3000:])
         server.terminate()
     return texts
+
+
+@app.function(image=kraken, volumes={"/data": volume}, cpu=8, memory=24576, timeout=900)
+def find_lines(part: str, limit: int, workers: int):
+    scans = Path("/tmp/scans")
+    scans.mkdir()
+    for p in sorted(Path("/data/sets", part, "images").iterdir())[:limit]:
+        (scans / p.name).symlink_to(p)
+    start = time.monotonic()
+    subprocess.run(["python", "-m", "lbocr.scans", "lines", scans, "/tmp/lines", "--workers", str(workers),
+                    "--model", "/model/svensk_fraktur.mlmodel"], check=True, cwd="/code")
+    print(f"{limit} pages in {time.monotonic() - start:.0f} s, {workers} at a time on 8 cores")
+    return {p.name: p.read_text() for p in Path("/tmp/lines").iterdir()}
+
+
+@app.local_entrypoint()
+def positions(out: str, part: str = "public/benchmark", limit: int = 16, workers: int = 4):
+    Path(out).mkdir(parents=True, exist_ok=True)
+    for name, lines in find_lines.remote(part, limit, workers).items():
+        Path(out, name).write_text(lines, encoding="utf-8")
 
 
 @app.local_entrypoint()

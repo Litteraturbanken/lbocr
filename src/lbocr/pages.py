@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import config
-from .layout import Line
+from .layout import Line, from_dict
 
 KEEP_DAYS = 30
 
@@ -29,8 +29,7 @@ class Pages:
     def load(self, page: int) -> tuple[list[Line], str | None] | None:
         try:
             data = json.loads((self.dir / f"{page}.json").read_text(encoding="utf-8"))
-            lines = [Line(**{**d, "baseline_pts": [tuple(p) for p in d["baseline_pts"]]}) for d in data["lines"]]
-            return lines, data["text"]
+            return [from_dict(d) for d in data["lines"]], data["text"]
         except (OSError, ValueError, KeyError, TypeError):
             return None
 

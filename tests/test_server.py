@@ -14,6 +14,7 @@ from lbocr.config import SWE19_PROMPT
 from lbocr.fenrir.ask import RULE
 
 sys.modules.setdefault("cv2", MagicMock())  # lbocr itself does not install it; nothing below uses it
+from lbocr.layout import Line, save_lines
 from lbocr.fenrir import server  # noqa: E402
 
 
@@ -85,6 +86,21 @@ class ServerTests(unittest.TestCase):
             (out / "b.txt").unlink()
             self.assertEqual(server.read(self.url, scans, out, fast=True, workers=2), ["b.png"])
             self.assertFalse((out / "b.txt").exists())
+
+    def test_scans_without_lines_are_not_read(self):
+        with tempfile.TemporaryDirectory() as d, patch("builtins.print"), \
+                patch.object(server, "ProcessPoolExecutor", ThreadPoolExecutor):
+            scans, lines, out = [Path(d, f"{n}.png") for n in "ab"], Path(d, "lines"), Path(d, "texts")
+            for s in scans:
+                Image.new("RGB", (300, 400), "white").save(s)
+            lines.mkdir()
+            save_lines(lines / "a.json", [])
+            with self.assertRaises(SystemExit):
+                server.read(self.url, scans, out, fast=True, workers=2, lines=lines)
+            save_lines(lines / "b.json", [Line("Et ord.", 0, 0, 9, 9, [])])
+            self.assertEqual(server.read(self.url, scans, out, fast=True, workers=2, lines=lines), [])
+            self.assertEqual({p.name: p.read_text() for p in out.iterdir()}, {"a.txt": "", "b.txt": "Et ord."})
+            self.assertEqual(len(Fake.seen), 1)
 
 
 if __name__ == "__main__":
