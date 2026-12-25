@@ -5,7 +5,7 @@ Re-OCR scanned PDFs of historical Swedish print on a Mac, with three engines:
 |---|---|---|---|
 | `fraktur` | [Kraken svensk-fraktur](https://huggingface.co/MagnusKolsjo/svensk-fraktur-kraken) | blackletter (fraktur) | ~5–10 s/page, CPU |
 | `swe19` | [Swe19centOCR-8B](https://huggingface.co/J0hanski/Swe19centOCR-8B) via llama.cpp | roman type (antiqua) | ~15–20 s/page, GPU |
-| `fenrir` (default if installed) | [Fenrir OCR](https://huggingface.co/litteraturbanken/fenrir-ocr), our own adapter for Swe19centOCR-8B, via MLX | both, most accurate | ~50–90 s/page, or ~15 s with `--fast`, GPU |
+| `fenrir` (default if installed) | [Fenrir OCR](https://huggingface.co/litteraturbanken/fenrir-ocr), our own adapter for Swe19centOCR-8B, via MLX | both, most accurate | ~35–65 s/page, or ~10 s with `--fast`, GPU |
 
 Input: a PDF where each page is a scanned image. Output, next to the input:
 
@@ -76,7 +76,7 @@ lbocr run --pages 1-5 --proof --txt *.pdf  # quick test on the first five pages
 
 Kraken first finds the lines of up to 20 pages, and then Fenrir or Swe19 reads them, so that the two are never in memory together. Finished pages are saved as the job goes. If it stops, run the same command again and it continues after the last finished page. The saved pages are removed when the PDF is written, or after 30 days.
 
-When `swe19` or `fenrir` gets stuck on a page, for example by repeating one word, the page gets Kraken's text instead and the log says so.
+When `swe19` or `fenrir` gets stuck on a page, for example by repeating one word, or stops twice on it, the page gets Kraken's text instead and the log says so. Pages where Kraken finds no lines are taken to be blank.
 
 Only one job runs at a time; a second one waits for the first (two models would not fit in 16 GB).
 
@@ -104,17 +104,19 @@ Character error rates for `fenrir` (December 2026). It was trained on none of th
 
 | | `fenrir` | `fenrir --fast` |
 |---|---:|---:|
-| Fraktur, 25 development pages from 6 books | 1.63% | 1.94% |
-| Fraktur, 10 pages from 7 other books | 1.83% | 2.29% |
-| Fraktur, 10 pages from 10 new books | 1.36% | 1.53% |
-| Roman type, 50 development pages | 0.27% | 0.51% |
+| Fraktur, 25 development pages from 6 books | 1.66% | 1.96% |
+| Fraktur, 10 pages from 7 other books | 1.89% | 2.27% |
+| Fraktur, 10 pages from 10 new books | 1.38% | 1.52% |
+| Roman type, 50 development pages | 0.27% | 0.52% |
+
+These are from a Mac. The [model page](https://huggingface.co/litteraturbanken/fenrir-ocr) has slightly different figures, from other hardware that rounds differently.
 
 The development pages were used to compare many models, so those figures are somewhat optimistic. The reference texts for the two other sets were proofread by AI, not by a person. The two tables use different pages and cannot be compared with each other.
 
 Without Fenrir: Kraken for fraktur, Swe19centOCR for roman type. Kraken does not do titles or decorated initials in roman type well.
 
 ## Memory
-With Fenrir, `lbocr` peaks at about 8.5 GB, measured on a Mac with 64 GB. Kraken needs about 4 GB of its own, but the two take turns. Fenrir has not been tested on a 16 GB Mac.
+With Fenrir, `lbocr` peaks at about 10 GB, measured on a Mac with 64 GB: 8.5 GB for Fenrir and up to 2 GB for the rest. Kraken briefly needs 4–7 GB, but the two take turns. Fenrir has not been tested on a 16 GB Mac.
 
 On a 16 GB M1, Swe19centOCR-8B Q4_K_M uses about 7.8 GB (weights 4.7 GB, image encoder up to 1.6 GB, 8k context 1.15 GB). Kraken adds about 0.6 GB while it waits. Close other heavy apps. The llama-server context is fixed at 8192 tokens: by default llama.cpp would size it for the model's full 262k-token context and run out of memory.
 
