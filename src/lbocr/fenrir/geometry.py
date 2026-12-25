@@ -60,21 +60,55 @@ def halves(im):
     return im.crop((0, 0, im.width, gap(560))), im.crop((0, gap(440), im.width, im.height))
 
 
-def quarters(paper):
-    """Four magnified bands, cut between lines."""
-    density = ink_mask(paper)[:, 50:-50].mean(axis=1)
-    cost = np.convolve(density, np.ones(4) / 4, mode="same")
+def _gap(cost, y: int, reach: int) -> int:
+    """The row with the least ink near row `y`."""
+    near = range(max(0, y - reach), min(len(cost), y + reach + 1))
+    return min(near, key=lambda j: cost[j] + 0.00008 * abs(j - y))
 
-    def gap(y):
-        j = min(range(y - 43, y + 44), key=lambda j: cost[j] + 0.00008 * abs(j - y))
-        return round(j * paper.height / 1000)
 
-    cuts = [0, *(gap(y) for y in (250, 500, 750)), paper.height]
-    for top, bottom in itertools.pairwise(cuts):
+def _magnified(paper, cuts):
+    for top, bottom in itertools.pairwise(round(y * paper.height / 1000) for y in cuts):
         crop = paper.crop((0, top, paper.width, bottom))
         scale = min(2.2, 2048 / max(crop.width, crop.height))
         size = max(1, round(scale * crop.width)), max(1, round(scale * crop.height))
         yield crop.resize(size, Image.Resampling.LANCZOS)
+
+
+def _density(paper):
+    density = ink_mask(paper)[:, 50:-50].mean(axis=1)
+    return density, np.convolve(density, np.ones(4) / 4, mode="same")
+
+
+def quarters(paper):
+    """Four magnified bands, cut between lines."""
+    _, cost = _density(paper)
+    yield from _magnified(paper, [0, *(_gap(cost, y, 43) for y in (250, 500, 750)), 1000])
+
+
+def bands(paper, places, slack: float):
+    """Magnified bands around some places in the text, cut between lines, or nothing without places.
+
+    A place is the share of the text before it. The share of the ink above a line is about the same.
+    """
+    density, cost = _density(paper)
+    ink = np.cumsum(density) / max(density.sum(), 1e-9)
+
+    def cut(share):
+        if not 0 < share < 1:
+            return 0 if share <= 0 else 1000
+        return _gap(cost, int(np.searchsorted(ink, share)), 12)
+
+    spans = []
+    for p in sorted(places):
+        top, bottom = cut(p - slack), cut(p + slack)
+        if spans and top - spans[-1][1] < 30:  # a narrow gap costs less to read than another picture
+            spans[-1][1] = max(bottom, spans[-1][1])
+        else:
+            spans.append([top, bottom])
+    for top, bottom in spans:
+        n = max(1, round((bottom - top) / 250))  # the lines should stay as large as in a quarter of the page
+        inner = (_gap(cost, round(top + (bottom - top) * k / n), 43) for k in range(1, n))
+        yield from _magnified(paper, [top, *inner, bottom])
 
 
 def enhance(im):

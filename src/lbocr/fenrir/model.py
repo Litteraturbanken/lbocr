@@ -17,6 +17,7 @@ from ..align import clean_vlm_text
 from ..config import SWE19_PROMPT
 from .ask import prepare
 from .draft import follow
+from .pack import rows
 from .text import runaway
 
 RANK = 16
@@ -122,15 +123,14 @@ class Model:
             for s, x in zip(strings, ids)
         ):
             raise ValueError("unreliable tokenization")
-        result = [0.0] * len(ids)
-        order = sorted(range(len(ids)), key=lambda i: len(ids[i]))
-        for k in range(0, len(order), 8):
-            group = order[k : k + 8]
-            width = max(len(ids[i]) for i in group)
-            tokens = mx.array([ids[i] + [0] * (width - len(ids[i])) for i in group])
-            pos = mx.broadcast_to(mx.arange(width - 1)[None, None, :], (3, len(group), width - 1))
-            logits = self.net.language_model(tokens[:, :-1], position_ids=pos).logits
-            loss = nn.losses.cross_entropy(logits.astype(mx.float32), tokens[:, 1:], reduction="none")
-            for i, row in zip(group, loss.tolist()):
-                result[i] = sum(row[: len(ids[i]) - 1])
+        result, language = [0.0] * len(ids), self.net.language_model
+        for tokens, positions, mask, asked in rows(ids):
+            pos = mx.broadcast_to(mx.array(positions)[None, None, :], (3, 1, len(positions)))
+            # Not through language_model itself, which ignores a mask.
+            seen = language.model(mx.array([tokens]), mask=mx.array(mask)[None, None], position_ids=pos)[0]
+            places, targets = (mx.array([a[k] for a in asked]) for k in (1, 2))
+            logits = language.lm_head(seen[places]).astype(mx.float32)
+            loss = mx.logsumexp(logits, axis=-1) - mx.take_along_axis(logits, targets[:, None], axis=-1)[:, 0]
+            for (i, _, _), x in zip(asked, loss.tolist()):
+                result[i] += x
         return result

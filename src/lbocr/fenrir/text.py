@@ -58,6 +58,23 @@ def merge(views: list[str]) -> str:
     return tidy("".join(a if a == b else c for a, b, c in zip(x, y, original)))
 
 
+def differences(text: str, other: str) -> list[float]:
+    """The characters that differ between two readings, each as the share of `text` before it."""
+    found = []
+    for op, i, j, a, z in Levenshtein.opcodes(text.replace("\n", " "), other.replace("\n", " ")):
+        if op != "equal":
+            found += [min(i + k, max(i, j - 1)) / len(text) for k in range(max(j - i, z - a))]
+    return found
+
+
+def fill(text: str, parts: str) -> str:
+    """`parts` is a reading of some stretches of `text`: put the text in where it has nothing."""
+    out = []
+    for op, i, j, a, z in Levenshtein.opcodes(text.replace("\n", " "), parts.replace("\n", " ")):
+        out.append(text[i:j] if op == "delete" and j - i >= 25 else parts[a:z])
+    return "".join(out)
+
+
 def round_s(text: str) -> str:
     return text.replace("ſ", "s")
 
