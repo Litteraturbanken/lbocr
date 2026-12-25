@@ -209,10 +209,11 @@ def process(src: Path, opts: Options, engines: Engines, log: Callable[[str], Non
             staging = Path(tmp)
             staged = {key: staging / path.name for key, path in paths.items()}
             doc.subset_fonts()
-            doc.save(staged["pdf"], garbage=3, deflate=True)
+            # garbage=3 would also look for duplicates, which takes many minutes for a thousand pages.
+            doc.save(staged["pdf"], garbage=2, deflate=True)
             if proof is not None:
                 proof.subset_fonts()
-                proof.save(staged["proof"], garbage=3, deflate=True)
+                proof.save(staged["proof"], garbage=2, deflate=True)
             if opts.txt:
                 staged["txt"].write_text("\n\f\n".join(texts) + "\n", encoding="utf-8")
             if before_publish:
