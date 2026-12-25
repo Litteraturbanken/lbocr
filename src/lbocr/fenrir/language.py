@@ -12,6 +12,7 @@ from .text import clean, project, tidy
 WORDS = re.compile(r"[^\W\d_]+")
 FLIP = str.maketrans("äåÄÅfsFS", "åäÅÄsfSF")
 CAPITALS = ("HN", "KR", "WV", "VF", "CE", "BD", "FP", "MN", "TG", "WU", "GS", "AR")
+HOPELESS = {True: -6, False: -3}  # below this no check accepts a word, with or without a reading that has it
 THRESHOLDS = {"stem": 6, "capital": 6}
 
 
@@ -36,21 +37,25 @@ def proposals(text, views):
 
 
 def probe(text, views, losses):
-    sites = list(proposals(text, views))
+    """How much better (or worse, below 0) each proposal fits a short and a longer context than the word itself."""
     rows = [
         {"start": i, "end": j, "word": text[i:j], "votes": dict(opts), "margins": []}
-        for i, j, opts in sites
+        for i, j, opts in proposals(text, views)
     ]
     for width in (32, 80):
-        strings = [
-            "\n" + text[max(0, i - width) : i] + w + text[j : j + 20]
-            for i, j, opts in sites
-            for w in [text[i:j], *opts]
-        ]
-        values = iter(losses(strings))
+        todo, strings = [], []
         for row in rows:
+            i, j = row["start"], row["end"]
+            opts = [w for w, n in row["votes"].items() if not row["margins"] or row["margins"][0][w] >= HOPELESS[n > 0]]
+            if opts:
+                todo.append((row, opts))
+                strings += ["\n" + text[max(0, i - width) : i] + w + text[j : j + 20] for w in [row["word"], *opts]]
+            # The lower of the two margins counts, so a hopeless one can stand for both.
+            row["margins"].append(dict(row["margins"][0]) if row["margins"] else {})
+        values = iter(losses(strings))
+        for row, opts in todo:
             base = next(values)
-            row["margins"].append({v: base - next(values) for v in row["votes"]})
+            row["margins"][-1].update({w: base - next(values) for w in opts})
     return rows
 
 

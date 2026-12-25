@@ -176,7 +176,8 @@ def process(src: Path, opts: Options, engines: Engines, log: Callable[[str], Non
         page, im = doc[pno], image(pno)
         if not reused:
             lines = found.pop(pno)
-            page_result = lines, engines.read(im, lines, log)
+            # A page where Kraken finds no lines is blank or a cover. Models tend to make up text for those.
+            page_result = lines, engines.read(im, lines, log) if lines else None
             if not engines.crashed:  # otherwise a rerun tries this page once more
                 saved.save(numbers[pno], *page_result)
         lines, text = page_result

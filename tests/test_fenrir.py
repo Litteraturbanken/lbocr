@@ -82,6 +82,13 @@ class ResumeTests(Home):
             return "Ett" if n == 1 else None
         return read
 
+    def test_a_page_without_lines_is_blank(self):
+        engines = self.engines("Ett", "Tre")
+        engines.lines.side_effect = [[line()], [], [line()]]
+        out = self.run_book(engines)
+        self.assertEqual(engines.read.call_count, 2)
+        self.assertEqual(out["txt"].read_text().split("\n\f\n"), ["Ett", "", "Tre\n"])
+
     def test_saved_pages_belong_to_their_page_number_file_and_engine(self):
         with self.assertRaises(VLMError):
             self.run_book(self.engines("Tvåan", VLMError("stopped")), pages=[1, 2])
@@ -340,6 +347,23 @@ class TextTests(unittest.TestCase):
         page = "Förſta Boken.\nEn rad"
         self.assertEqual(text.heading("Andra Boken.\nEn rad", "ANDRA BOKEN."), "ANDRA BOKEN.\nEn rad")
         self.assertEqual(text.heading(page, "NÅGOT ANNAT"), page)
+
+
+
+class ProbeTests(unittest.TestCase):
+    def test_hopeless_words_are_not_compared_twice(self):
+        from lbocr.fenrir import language
+
+        seen = []
+
+        def losses(strings):
+            seen.append(strings)
+            return [20 if "fom" in s else 13 if "han" in s else 12 if "mån" in s else 10 for s in strings]
+
+        rows = language.probe("som män", ["som män", "som mån"], losses)
+        self.assertEqual([r["votes"] for r in rows], [{"fom": 0}, {"mån": 1}])
+        self.assertEqual([len(s) for s in seen], [4, 2])
+        self.assertEqual([r["margins"] for r in rows], [[{"fom": -10}, {"fom": -10}], [{"mån": -2}, {"mån": -2}]])
 
 
 if __name__ == "__main__":
