@@ -12,10 +12,12 @@ import argparse
 import base64
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from difflib import SequenceMatcher
 from pathlib import Path
 
 from PIL import Image
@@ -77,10 +79,28 @@ class Server:
         return result
 
 
-def echo(text: str) -> bool:
-    """On covers and blank pages the model may repeat its instructions, or write a lone full stop."""
-    text = " ".join(text.split())
-    return not any(c.isalnum() for c in text) or len(text) > 20 and text in SWE19_PROMPT + RULE + TITLE
+INSTRUCTIONS = SWE19_PROMPT + RULE + TITLE
+SHARED = 25  # characters in a row that no real page has in common with the instructions
+STRAY = 20  # letters and digits
+
+
+def without_echo(text: str) -> str:
+    """On covers and blank pages the model may repeat its instructions, or write a lone full stop.
+
+    The instructions are taken out, whole or cut short. The few words that may stand around them are no more to be
+    trusted, and go too. Longer text stays.
+    """
+    flat = re.sub(r"\s", " ", text).replace("ſ", "s")  # as long as the text itself
+    kept, echoed = text, False
+    while True:
+        m = SequenceMatcher(None, flat, INSTRUCTIONS, autojunk=False).find_longest_match()
+        if m.size < SHARED:
+            break
+        echoed = True
+        flat, kept = (s[: m.a] + "\n" + s[m.a + m.size :] for s in (flat, kept))
+    if sum(c.isalnum() for c in kept) <= (STRAY if echoed else 0):
+        return ""
+    return re.sub(r"\s*\n\s*", "\n", kept).strip() if echoed else text
 
 
 def _page(url: str, scan: Path, target: Path, fast: bool, lines: Path | None) -> tuple[str, float, float]:
@@ -90,8 +110,11 @@ def _page(url: str, scan: Path, target: Path, fast: bool, lines: Path | None) ->
         with Image.open(scan) as raw:
             im = raw.convert("RGB")
         text, note = read_page(Server(url), im, fast)
-    if echo(text):
-        text, note = "", "no text"
+    found, text = text, without_echo(text)
+    if not text:
+        note = "no text"
+    elif text != found:
+        note = "; ".join(filter(None, (note, "repeated instructions removed")))
     part = target.with_name(f".{target.name}.{os.getpid()}")
     part.write_text(text, encoding="utf-8")
     part.replace(target)

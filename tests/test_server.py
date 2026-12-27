@@ -65,10 +65,19 @@ class ServerTests(unittest.TestCase):
             server.Server(self.url).losses(["<|im_end|>"])
 
     def test_echoes_are_not_text(self):
-        for text in ("Do not write anything but the actual transcription!", ".", ""):
-            self.assertTrue(server.echo(text), text)
-        for text in ("A", "12", "the text", "Et ord."):
-            self.assertFalse(server.echo(text), text)
+        for text in ("Do not write anything but the actual transcription!", ".", "", "…\n—",
+                     "the\nDo not write anything but the actual transcription!" + RULE,  # from a real page
+                     "Do not write anything but the actual tranſcription!",
+                     "12\nDistinguish it from a curved comma. Preserve ä and", SWE19_PROMPT + "\n" + SWE19_PROMPT):
+            self.assertEqual(server.without_echo(text), "", text)
+        for text in ("A", "12", "the text", "Et ord.", "Et ord.\n\n  Et till. ", "Do not write"):
+            self.assertEqual(server.without_echo(text), text)
+
+    def test_text_beside_an_echo_is_kept(self):
+        page = "Hwar och en ſom wil wara wiſ,\nhan läſe thetta med flit."
+        self.assertEqual(server.without_echo(f"{page}\n{SWE19_PROMPT}{RULE}"), page)
+        first, second = page.split("\n")
+        self.assertEqual(server.without_echo(f"{first}\n{SWE19_PROMPT}\n{second}"), page)
 
     def test_a_folder_can_be_continued(self):
         with tempfile.TemporaryDirectory() as d, patch("builtins.print"), \
